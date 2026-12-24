@@ -22,6 +22,7 @@ data class RemoteNote(
     val createdAt: Instant,
     val onWidget: Boolean,
     val opened: Boolean,
+    val hasReplay: Boolean = false,
 )
 
 const val MAX_NAME_LENGTH = 40
@@ -50,8 +51,9 @@ interface CoupleService {
     suspend fun notes(coupleId: String, offset: Int, count: Int): List<RemoteNote>
 
     /** Safe to repeat for the same note. */
-    suspend fun send(noteId: String, coupleId: String, picture: File)
+    suspend fun send(noteId: String, coupleId: String, picture: File, replay: File?)
     suspend fun download(noteId: String, coupleId: String): ByteArray
+    suspend fun downloadReplay(noteId: String, coupleId: String): ByteArray?
     suspend fun markOnWidget(noteId: String)
     suspend fun markOpened(noteId: String)
 

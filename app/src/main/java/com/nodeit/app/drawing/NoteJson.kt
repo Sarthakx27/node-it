@@ -39,7 +39,7 @@ private fun Stroke.toJson() = JSONObject()
     .put("color", color)
     .put("width", width.toDouble())
     .put("opacity", opacity.toDouble())
-    .put("points", JSONArray(points.flatMap { listOf(it.x.toDouble(), it.y.toDouble(), it.widthFactor.toDouble()) }))
+    .put("points", JSONArray(points.flatMap { listOf(it.x.rounded(), it.y.rounded(), it.widthFactor.rounded()) }))
 
 private fun strokeFromJson(json: JSONObject): Stroke {
     val values = json.getJSONArray("points")
@@ -57,5 +57,8 @@ private fun strokeFromJson(json: JSONObject): Stroke {
         },
     )
 }
+
+// Finer steps than this can't be seen and make the files much larger.
+private fun Float.rounded() = Math.round(this * 100) / 100.0
 
 private fun JSONObject.float(name: String) = getDouble(name).toFloat()

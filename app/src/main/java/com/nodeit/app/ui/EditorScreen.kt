@@ -38,6 +38,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -154,8 +155,27 @@ private fun TopBar(editor: EditorViewModel, onBackground: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text("Node it", Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.headlineSmall)
+        ReplaySwitch(editor.withReplay, editor::changeReplay)
         BarIcon(R.drawable.ic_background, "Background", enabled, onBackground)
         BarIcon(R.drawable.ic_clear, "Clear drawing", enabled && editor.document.hasInk, editor::clearInk)
+    }
+}
+
+@Composable
+private fun ReplaySwitch(on: Boolean, onChange: (Boolean) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        checked = on,
+        onCheckedChange = onChange,
+        shape = CircleShape,
+        color = if (on) colors.primary else Color.Transparent,
+        contentColor = if (on) colors.onPrimary else colors.onBackground,
+        border = BorderStroke(2.dp, colors.primary),
+    ) {
+        Row(Modifier.padding(start = 10.dp, end = 14.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_play), null, Modifier.size(20.dp))
+            Text(if (on) "Replay on" else "Replay off", style = MaterialTheme.typography.labelLarge)
+        }
     }
 }
 

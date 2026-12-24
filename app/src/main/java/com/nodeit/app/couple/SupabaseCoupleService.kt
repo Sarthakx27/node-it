@@ -147,22 +147,15 @@ class SupabaseCoupleService : CoupleService {
                 createdAt = OffsetDateTime.parse(it.createdAt).toInstant(),
                 onWidget = it.onWidgetAt != null,
                 opened = it.openedAt != null,
+                hasReplay = it.hasReplay,
             )
         }
 
-    override suspend fun send(noteId: String, coupleId: String, picture: File) {
-        val path = picturePath(noteId, coupleId)
+    override suspend fun send(noteId: String, coupleId: String, picture: File, replay: File?) {
+        upload("notes", picturePath(noteId, coupleId), picture, ContentType("image", "webp"))
+        val hasReplay = replay != null && sendReplay(noteId, coupleId, replay)
         try {
-            pictures.upload(path, picture.readBytes()) {
-                upsert = false
-                contentType = ContentType("image", "webp")
-            }
-        } catch (e: RestException) {
-            // An earlier try may have got this far before the connection dropped.
-            if (!pictures.exists(path)) throw e
-        }
-        try {
-            supabase.from("notes").insert(NewNote(noteId, coupleId, requireUserId()))
+            supabase.from("notes").insert(NewNote(noteId, coupleId, requireUserId(), hasReplay))
         } catch (e: RestException) {
             if (!noteExists(noteId)) throw e
         }
@@ -176,11 +169,39 @@ class SupabaseCoupleService : CoupleService {
         }
     }
 
+    private suspend fun upload(bucket: String, path: String, file: File, type: ContentType) {
+        try {
+            supabase.storage.from(bucket).upload(path, file.readBytes()) {
+                upsert = false
+                contentType = type
+            }
+        } catch (e: RestException) {
+            // An earlier try may have got this far before the connection dropped.
+            if (!supabase.storage.from(bucket).exists(path)) throw e
+        }
+    }
+
+    private suspend fun sendReplay(noteId: String, coupleId: String, replay: File) = try {
+        upload("replays", replayPath(noteId, coupleId), replay, ContentType("application", "zip"))
+        true
+    } catch (e: RestException) {
+        // The picture matters more, so the note goes out without its replay.
+        Log.w("SupabaseCoupleService", "The replay was refused", e)
+        false
+    }
+
     private suspend fun noteExists(noteId: String) =
         supabase.from("notes").select { filter { eq("id", noteId) } }.decodeList<NoteRow>().isNotEmpty()
 
     override suspend fun download(noteId: String, coupleId: String) =
         pictures.downloadAuthenticated(picturePath(noteId, coupleId))
+
+    override suspend fun downloadReplay(noteId: String, coupleId: String) = try {
+        supabase.storage.from("replays").downloadAuthenticated(replayPath(noteId, coupleId))
+    } catch (e: RestException) {
+        Log.w("SupabaseCoupleService", "The replay could not be fetched", e)
+        null
+    }
 
     override suspend fun markOnWidget(noteId: String) {
         supabase.postgrest.rpc("mark_on_widget", buildJsonObject { put("note_id", noteId) })
@@ -195,6 +216,8 @@ class SupabaseCoupleService : CoupleService {
     }
 
     private fun picturePath(noteId: String, coupleId: String) = "$coupleId/$noteId.webp"
+
+    private fun replayPath(noteId: String, coupleId: String) = "$coupleId/$noteId.zip"
 
     private fun requireUserId() = checkNotNull(supabase.auth.currentUserOrNull()?.id) { "Not signed in" }
 
@@ -224,6 +247,7 @@ class SupabaseCoupleService : CoupleService {
         val id: String,
         @SerialName("couple_id") val coupleId: String,
         @SerialName("sender_id") val senderId: String,
+        @SerialName("has_replay") val hasReplay: Boolean,
     )
 
     @Serializable
@@ -234,5 +258,6 @@ class SupabaseCoupleService : CoupleService {
         @SerialName("created_at") val createdAt: String,
         @SerialName("on_widget_at") val onWidgetAt: String?,
         @SerialName("opened_at") val openedAt: String?,
+        @SerialName("has_replay") val hasReplay: Boolean = false,
     )
 }

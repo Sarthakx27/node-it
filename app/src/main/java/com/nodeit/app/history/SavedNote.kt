@@ -18,6 +18,8 @@ data class SavedNote(
     val delivery: Delivery,
     val picture: File,
     val thumbnail: File,
+    /** How the note was drawn, if the sender included that. */
+    val replay: File? = null,
 ) {
     val isNew get() = fromPartner && delivery != Delivery.OPENED
     val day: LocalDate get() = createdAt.atZone(ZoneId.systemDefault()).toLocalDate()

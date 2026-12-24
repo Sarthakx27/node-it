@@ -20,6 +20,7 @@ import com.nodeit.app.ui.CoupleViewModel
 import com.nodeit.app.ui.EditorViewModel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -76,7 +77,7 @@ class PairAndSendTest {
 
         val picture = app.service.pictures.values.first()
         app.service.partnerSends("old", picture, ZonedDateTime.now().minusMonths(1).toInstant())
-        app.service.partnerSends("from-asha", picture, Instant.now().plusSeconds(60))
+        app.service.partnerSends("from-asha", picture, Instant.now().plusSeconds(60), app.service.replays.values.single())
         runBlocking { app.sync.run() }
         tap("Feed")
         waitForText("New")
@@ -84,6 +85,7 @@ class PairAndSendTest {
         takeScreenshot("8-new-note")
         screen.onAllNodesWithContentDescription("Note from", substring = true)[0].performClick()
         waitForText("From Asha")
+        assertNotNull(app.history.list().first().replay)
         takeScreenshot("9-received")
         screen.waitUntil(10_000) { app.history.list().first().delivery == Delivery.OPENED }
 

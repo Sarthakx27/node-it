@@ -5,9 +5,13 @@ import androidx.test.core.app.ApplicationProvider
 import com.nodeit.app.couple.Couple
 import com.nodeit.app.couple.NoteSync
 import com.nodeit.app.drawing.NoteDocument
+import com.nodeit.app.drawing.Stroke
+import com.nodeit.app.drawing.StrokePoint
+import com.nodeit.app.drawing.Tool
 import com.nodeit.app.history.Delivery
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -111,6 +115,24 @@ class NoteSyncTest {
         run()
         run()
         assertEquals(listOf("push-token"), server.registered)
+    }
+
+    @Test
+    fun replayIsOnlySentWhenTheSenderWantsIt() {
+        val drawn = NoteDocument().add(Stroke(Tool.PENCIL, 0, 10f, 1f, listOf(StrokePoint(1f, 1f, 1f))))
+        history.add(drawn, null, null, "couple", withReplay = false)
+        history.add(drawn, null, null, "couple", withReplay = true)
+        run()
+        assertEquals(1, server.replays.size)
+        assertEquals(server.replays.keys, server.stored.filter { it.hasReplay }.map { it.id }.toSet())
+    }
+
+    @Test
+    fun noteArrivesEvenIfItsReplayIsMissing() {
+        server.partnerSends("n1", picture, Instant.ofEpochSecond(1), replay = byteArrayOf(1))
+        server.replays.clear()
+        run()
+        assertNull(history.list().single().replay)
     }
 
     @Test

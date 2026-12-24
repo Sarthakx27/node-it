@@ -32,6 +32,9 @@ data class NoteDocument(
     val canRedo get() = undone.isNotEmpty()
     val hasInk get() = strokes.isNotEmpty() && strokes.last().tool != Tool.CLEAR
 
+    /** The strokes that can still be seen, because clearing hides everything before it. */
+    val strokesSinceClear get() = strokes.drop(strokes.indexOfLast { it.tool == Tool.CLEAR } + 1)
+
     fun add(stroke: Stroke) = copy(strokes = strokes + stroke, undone = emptyList())
 
     fun undo() = if (canUndo) copy(strokes = strokes.dropLast(1), undone = undone + strokes.last()) else this

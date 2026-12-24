@@ -1,6 +1,7 @@
 package com.nodeit.app.ui
 
 import android.app.Application
+import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Log
@@ -9,6 +10,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.nodeit.app.NodeItApp
@@ -37,6 +39,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     private val app = application as NodeItApp
     private val saveLock = Mutex()
     private var saveJob: Job? = null
+    private val settings = application.getSharedPreferences("editor", Context.MODE_PRIVATE)
 
     var ready by mutableStateOf(false)
         private set
@@ -59,6 +62,10 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     var eraserWidth by mutableFloatStateOf(60f)
     var opacity by mutableFloatStateOf(1f)
 
+    /** Whether the partner sees the note being drawn, or just the finished picture. */
+    var withReplay by mutableStateOf(settings.getBoolean("replay", true))
+        private set
+
     val brush get() = Brush(tool, color, if (tool == Tool.ERASER) eraserWidth else pencilWidth, opacity)
 
     val canSaveNote get() = ready && !savingNote && (document.hasInk || photo != null)
@@ -80,6 +87,11 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     fun pickColor(newColor: Int) {
         color = newColor
         tool = Tool.PENCIL
+    }
+
+    fun changeReplay(on: Boolean) {
+        withReplay = on
+        settings.edit { putBoolean("replay", on) }
     }
 
     fun setBackgroundColor(newColor: Int) = changeBackground(document.background.copy(color = newColor))
@@ -124,7 +136,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    app.history.add(document, photo, document.background.photoFile?.let(drafts::photoFile), couple?.id)
+                    app.history.add(document, photo, document.background.photoFile?.let(drafts::photoFile), couple?.id, withReplay)
                 }
                 document = document.copy(strokes = emptyList(), undone = emptyList(), background = document.background.copy(color = Background().color))
                 replacePhoto(null, null)

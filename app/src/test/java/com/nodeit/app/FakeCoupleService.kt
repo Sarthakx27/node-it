@@ -19,10 +19,12 @@ class FakeCoupleService : CoupleService {
     var failAfterSend = false
     val stored = mutableListOf<RemoteNote>()
     val pictures = mutableMapOf<String, ByteArray>()
+    val replays = mutableMapOf<String, ByteArray>()
     val downloads = mutableListOf<String>()
 
-    fun partnerSends(id: String, picture: ByteArray, createdAt: Instant) {
-        stored += RemoteNote(id, "partner", createdAt, onWidget = false, opened = false)
+    fun partnerSends(id: String, picture: ByteArray, createdAt: Instant, replay: ByteArray? = null) {
+        stored += RemoteNote(id, "partner", createdAt, onWidget = false, opened = false, hasReplay = replay != null)
+        replay?.let { replays[id] = it }
         pictures[id] = picture
     }
 
@@ -56,10 +58,11 @@ class FakeCoupleService : CoupleService {
     override suspend fun notes(coupleId: String, offset: Int, count: Int) =
         stored.sortedByDescending { it.createdAt }.drop(offset).take(count)
 
-    override suspend fun send(noteId: String, coupleId: String, picture: File) {
+    override suspend fun send(noteId: String, coupleId: String, picture: File, replay: File?) {
         if (stored.none { it.id == noteId }) {
             pictures[noteId] = picture.readBytes()
-            stored += RemoteNote(noteId, "me", Instant.now(), onWidget = false, opened = false)
+            replay?.let { replays[noteId] = it.readBytes() }
+            stored += RemoteNote(noteId, "me", Instant.now(), onWidget = false, opened = false, hasReplay = replay != null)
         }
         if (failAfterSend) throw IOException("Connection lost")
     }
@@ -68,6 +71,7 @@ class FakeCoupleService : CoupleService {
         downloads += noteId
         return pictures.getValue(noteId)
     }
+    override suspend fun downloadReplay(noteId: String, coupleId: String) = replays[noteId]
     val registered = mutableListOf<String>()
     override suspend fun registerDevice(pushToken: String) {
         registered += pushToken

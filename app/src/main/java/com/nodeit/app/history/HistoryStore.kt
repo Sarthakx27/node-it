@@ -10,8 +10,8 @@ import android.graphics.Canvas
 import com.nodeit.app.drawing.NoteDocument
 import com.nodeit.app.drawing.NoteRenderer
 import com.nodeit.app.drawing.PAGE_SIZE
-import com.nodeit.app.drawing.Tool
 import com.nodeit.app.drawing.toJson
+import com.nodeit.app.drawing.writeReplay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -21,6 +21,7 @@ import java.time.Instant
 import java.util.UUID
 
 private const val THUMBNAIL_SIZE = 480
+private const val REPLAY_FILE = "replay.zip"
 
 /** Finished notes, kept on the phone. All calls block and belong on a background thread. */
 class HistoryStore(context: Context) {
@@ -53,6 +54,7 @@ class HistoryStore(context: Context) {
                     delivery = Delivery.valueOf(it.getString(4)),
                     picture = File(folder, "$id/picture.webp"),
                     thumbnail = File(folder, "$id/thumbnail.webp"),
+                    replay = File(folder, "$id/$REPLAY_FILE").takeIf(File::exists),
                 )
             }
         }
@@ -70,19 +72,24 @@ class HistoryStore(context: Context) {
     }
 
     /** With a couple, the note waits to be sent. Without one, it stays on this phone. */
-    fun add(document: NoteDocument, photo: Bitmap?, photoFile: File?, coupleId: String?) {
+    fun add(document: NoteDocument, photo: Bitmap?, photoFile: File?, coupleId: String?, withReplay: Boolean = false) {
         val delivery = if (coupleId == null) Delivery.LOCAL else Delivery.WAITING
         store(UUID.randomUUID().toString(), Instant.now(), coupleId, fromPartner = false, delivery) { noteFolder ->
             // The strokes are kept too, so a saved note can be drawn on again later.
             File(noteFolder, "note.json").writeText(document.toJson())
             photoFile?.copyTo(File(noteFolder, photoFile.name))
+            if (withReplay) writeReplay(File(noteFolder, REPLAY_FILE), document, photo)
             drawPicture(document, photo).also { it.writeTo(File(noteFolder, "picture.webp")) }
         }
     }
 
-    fun receive(id: String, createdAt: Instant, coupleId: String, fromPartner: Boolean, delivery: Delivery, bytes: ByteArray) {
+    fun receive(
+        id: String, createdAt: Instant, coupleId: String, fromPartner: Boolean, delivery: Delivery,
+        bytes: ByteArray, replay: ByteArray? = null,
+    ) {
         store(id, createdAt, coupleId, fromPartner, delivery) { noteFolder ->
             File(noteFolder, "picture.webp").writeBytes(bytes)
+            replay?.let { File(noteFolder, REPLAY_FILE).writeBytes(it) }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: throw IOException("Note $id is not a picture")
         }
     }
@@ -138,8 +145,7 @@ class HistoryStore(context: Context) {
         val renderer = NoteRenderer()
         renderer.drawBackground(canvas, document.background, photo)
         canvas.saveLayer(0f, 0f, PAGE_SIZE, PAGE_SIZE, null)
-        val lastClear = document.strokes.indexOfLast { it.tool == Tool.CLEAR }
-        document.strokes.drop(lastClear + 1).forEach { renderer.drawStroke(canvas, it) }
+        document.strokesSinceClear.forEach { renderer.drawStroke(canvas, it) }
         canvas.restore()
         return picture
     }

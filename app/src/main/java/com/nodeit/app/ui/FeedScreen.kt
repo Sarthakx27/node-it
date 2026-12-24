@@ -421,7 +421,7 @@ private fun Timeline(
         ) { page ->
             notes.getOrNull(page)?.let {
                 Surface(Modifier.padding(vertical = 8.dp), shape = NoteShape, shadowElevation = 3.dp) {
-                    NoteImage(it.picture, "Note from ${it.formattedTime()}")
+                    NotePage(it, inView = page == pager.settledPage, "Note from ${it.formattedTime()}")
                 }
             }
         }

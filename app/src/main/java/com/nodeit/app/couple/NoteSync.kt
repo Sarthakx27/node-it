@@ -63,7 +63,7 @@ class NoteSync(
 
     private suspend fun sendWaiting(coupleId: String) {
         history.waiting(coupleId).forEach {
-            service.send(it.id, coupleId, it.picture)
+            service.send(it.id, coupleId, it.picture, it.replay)
             history.setDelivery(it.id, Delivery.SENT)
         }
     }
@@ -87,7 +87,8 @@ class NoteSync(
         // Oldest first: if this stops halfway, the gap is at the new end, where the next run looks first.
         missing.asReversed().forEach {
             val picture = service.download(it.id, coupleId)
-            history.receive(it.id, it.createdAt, coupleId, fromPartner = it.senderId != me, it.delivery(), picture)
+            val replay = if (it.hasReplay) service.downloadReplay(it.id, coupleId) else null
+            history.receive(it.id, it.createdAt, coupleId, fromPartner = it.senderId != me, it.delivery(), picture, replay)
         }
         return newest
     }
