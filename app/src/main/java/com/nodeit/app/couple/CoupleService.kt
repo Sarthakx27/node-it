@@ -13,6 +13,7 @@ data class Couple(
     val since: LocalDate? = null,
     val myAvatar: String? = null,
     val partnerAvatar: String? = null,
+    val myName: String = "You",
 )
 
 data class RemoteNote(
@@ -22,6 +23,8 @@ data class RemoteNote(
     val onWidget: Boolean,
     val opened: Boolean,
 )
+
+const val MAX_NAME_LENGTH = 40
 
 enum class PairingProblem { INVALID_CODE, OWN_CODE, ALREADY_PAIRED }
 
@@ -37,6 +40,7 @@ interface CoupleService {
     suspend fun couple(): Couple?
     suspend fun createInvite(): String
     suspend fun join(code: String)
+    suspend fun setName(name: String)
     suspend fun setPartnerLabel(label: String?)
     suspend fun setSince(since: LocalDate?)
     suspend fun setAvatar(picture: ByteArray)

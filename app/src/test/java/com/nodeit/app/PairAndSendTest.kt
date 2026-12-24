@@ -57,8 +57,11 @@ class PairAndSendTest {
         tap("Pair")
         waitForText("You and Asha")
         waitForNoText("That code is wrong or has expired. Ask your partner for a new one.")
-        // A text field in a dialog never becomes idle under Robolectric, so this skips the dialog.
-        ViewModelProvider(screen.activity)[CoupleViewModel::class.java].saveDetails("girlfriend", LocalDate.now())
+        // A text field in a dialog never becomes idle under Robolectric, so this skips the dialogs.
+        val couple = ViewModelProvider(screen.activity)[CoupleViewModel::class.java]
+        couple.saveName("Ravi")
+        screen.waitUntil(10_000) { couple.couple?.myName == "Ravi" && !couple.busy }
+        couple.saveDetails("girlfriend", LocalDate.now())
         waitForText("0 days")
         waitForText("is my girlfriend since", substring = true)
         takeScreenshot("7-paired")

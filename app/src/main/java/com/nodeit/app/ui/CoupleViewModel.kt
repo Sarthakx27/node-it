@@ -18,6 +18,7 @@ import com.nodeit.app.NodeItApp
 import com.nodeit.app.couple.Couple
 import com.nodeit.app.couple.PairingException
 import com.nodeit.app.couple.PairingProblem
+import io.github.jan.supabase.exceptions.RestException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -82,6 +83,11 @@ class CoupleViewModel(application: Application) : AndroidViewModel(application) 
 
     fun join(code: String) = run("Pairing didn't work. Check your connection and try again.") {
         app.service.join(code)
+        load()
+    }
+
+    fun saveName(name: String) = run("Your name couldn't be saved. Check your connection and try again.") {
+        app.service.setName(name)
         load()
     }
 
@@ -160,6 +166,9 @@ class CoupleViewModel(application: Application) : AndroidViewModel(application) 
                     PairingProblem.OWN_CODE -> "That's your own code. Send it to your partner to enter on their phone."
                     PairingProblem.ALREADY_PAIRED -> "One of you is already paired with someone."
                 }
+            } catch (e: RestException) {
+                Log.e("CoupleViewModel", failure, e)
+                message = "The server couldn't do that. Your connection is fine, so please try again later."
             } catch (e: Exception) {
                 Log.e("CoupleViewModel", failure, e)
                 message = failure
@@ -178,6 +187,7 @@ class CoupleViewModel(application: Application) : AndroidViewModel(application) 
             since = saved.getString("since", null)?.let(LocalDate::parse),
             myAvatar = saved.getString("myAvatar", null),
             partnerAvatar = saved.getString("partnerAvatar", null),
+            myName = saved.getString("myName", null) ?: "You",
         )
     }
 
@@ -190,6 +200,7 @@ class CoupleViewModel(application: Application) : AndroidViewModel(application) 
             putString("since", current?.since?.toString())
             putString("myAvatar", current?.myAvatar)
             putString("partnerAvatar", current?.partnerAvatar)
+            putString("myName", current?.myName)
         }
     }
 }

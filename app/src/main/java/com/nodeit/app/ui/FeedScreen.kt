@@ -125,7 +125,7 @@ fun FeedScreen(
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Feed", Modifier.weight(1f), style = MaterialTheme.typography.headlineLarge)
                 if (couple != null) {
-                    Avatar(people.myPicture, "You", MaterialTheme.colorScheme.primary, 40.dp)
+                    Avatar(people.myPicture, couple.myName, MaterialTheme.colorScheme.primary, 40.dp)
                     Avatar(people.partnerPicture, couple.partnerName, MaterialTheme.colorScheme.secondary, 40.dp, Modifier.offset(x = (-8).dp))
                 }
             }
@@ -428,7 +428,7 @@ private fun Timeline(
         LazyColumn(Modifier.weight(1f), list, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
             itemsIndexed(notes, key = { _, it -> it.id }) { index, it ->
                 TimelineRow(
-                    it, partnerName, selected = it.id == note.id,
+                    it, partnerName, people.couple?.myName ?: "You", selected = it.id == note.id,
                     picture = if (it.fromPartner) people.partnerPicture else people.myPicture,
                     isFirst = index == 0, isLast = index == notes.lastIndex,
                 ) { scope.launch { pager.animateScrollToPage(index) } }
@@ -472,6 +472,7 @@ private fun Timeline(
 private fun TimelineRow(
     note: SavedNote,
     partnerName: String,
+    myName: String,
     selected: Boolean,
     picture: File?,
     isFirst: Boolean,
@@ -494,7 +495,7 @@ private fun TimelineRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Avatar(picture, if (note.fromPartner) partnerName else "You", color, 36.dp)
+        Avatar(picture, if (note.fromPartner) partnerName else myName, color, 36.dp)
         Row(
             Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(card).clickable(onClick = onClick).padding(8.dp),
             verticalAlignment = Alignment.CenterVertically,

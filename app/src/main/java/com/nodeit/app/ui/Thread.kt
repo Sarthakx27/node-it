@@ -51,7 +51,7 @@ fun TwoNodes(couple: Couple?, myPicture: File?, partnerPicture: File?) {
                 clip(middle + gap, this.size.width) { drawPath(thread, brush, style = threadStroke()) }
             }
         }
-        Avatar(myPicture, if (couple == null) "" else "You", you, size, Modifier.align(Alignment.BottomStart))
+        Avatar(myPicture, couple?.myName.orEmpty(), you, size, Modifier.align(Alignment.BottomStart))
         Avatar(partnerPicture, couple?.partnerName.orEmpty(), partner, size, Modifier.align(Alignment.TopEnd))
     }
 }

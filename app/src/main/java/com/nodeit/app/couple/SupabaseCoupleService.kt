@@ -38,7 +38,6 @@ private const val SUPABASE_URL = "https://voeposfotwohwadveewn.supabase.co"
 private const val SUPABASE_KEY = "sb_publishable_49swsO0vf9EPQGbcCfztxQ_-E8DIb8t"
 private const val GOOGLE_CLIENT_ID = "736104449477-35u9nukbui939sipih7301qe84q3tp9a.apps.googleusercontent.com"
 
-private const val MAX_NAME_LENGTH = 40
 
 class SupabaseCoupleService : CoupleService {
     private val supabase = createSupabaseClient(SUPABASE_URL, SUPABASE_KEY) {
@@ -72,7 +71,8 @@ class SupabaseCoupleService : CoupleService {
             nonce = rawNonce
         }
         val name = google.displayName.orEmpty().trim().take(MAX_NAME_LENGTH).ifEmpty { "Me" }
-        supabase.from("profiles").upsert(NewProfile(requireUserId(), name))
+        // Signing in again must not replace a name the person has changed.
+        supabase.from("profiles").upsert(NewProfile(requireUserId(), name)) { ignoreDuplicates = true }
         return true
     }
 
@@ -91,6 +91,7 @@ class SupabaseCoupleService : CoupleService {
             since = since(coupleId),
             myAvatar = mine?.avatar,
             partnerAvatar = partner?.avatar,
+            myName = mine?.displayName ?: "You",
         )
     }
 
@@ -100,6 +101,11 @@ class SupabaseCoupleService : CoupleService {
         // Only a nice extra, so pairing and sending must keep working without it.
         Log.w("SupabaseCoupleService", "Could not read the date", e)
         null
+    }
+
+    override suspend fun setName(name: String) {
+        val me = requireUserId()
+        supabase.from("profiles").update({ set("display_name", name) }) { filter { eq("id", me) } }
     }
 
     override suspend fun setPartnerLabel(label: String?) {

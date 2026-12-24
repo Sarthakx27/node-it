@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.nodeit.app.couple.Couple
+import com.nodeit.app.couple.MAX_NAME_LENGTH
 import com.nodeit.app.history.timeTogether
 import kotlinx.coroutines.delay
 import java.io.File
@@ -89,6 +90,28 @@ private fun Counter(since: LocalDate) {
         Text("or ${number.format(ChronoUnit.MINUTES.between(start, now))} minutes", color = MaterialTheme.colorScheme.onSurfaceVariant, style = small)
         Text("or ${number.format(ChronoUnit.SECONDS.between(start, now))} seconds", color = MaterialTheme.colorScheme.onSurfaceVariant, style = small)
     }
+}
+
+@Composable
+fun NameDialog(couple: Couple, onSave: (String) -> Unit, onClose: () -> Unit) {
+    var name by remember { mutableStateOf(couple.myName) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Your name") },
+        text = {
+            OutlinedTextField(
+                name, { name = it.take(MAX_NAME_LENGTH) }, Modifier.fillMaxWidth(),
+                label = { Text("${couple.partnerName} sees this name") }, singleLine = true,
+            )
+        },
+        confirmButton = {
+            TextButton({
+                onSave(name.trim())
+                onClose()
+            }, enabled = name.isNotBlank()) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClose) { Text("Cancel") } },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

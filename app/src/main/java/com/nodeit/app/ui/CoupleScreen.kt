@@ -116,15 +116,18 @@ private fun Pairing(couple: CoupleViewModel) {
 @Composable
 private fun Paired(pair: Couple, couple: CoupleViewModel) {
     var editingDetails by remember { mutableStateOf(false) }
+    var editingName by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->
         if (uri != null) couple.setPicture(uri)
     }
     Title("You and ${pair.partnerName}")
     Body("You're paired. Notes you send appear in ${pair.partnerName}'s Feed and on their widget.")
     TogetherCard(pair, couple.partnerPicture) { editingDetails = true }
+    OutlinedButton({ editingName = true }, enabled = !couple.busy) { Text("Change my name") }
     OutlinedButton({ picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }, enabled = !couple.busy) {
         Text(if (couple.myPicture == null) "Add my picture" else "Change my picture")
     }
+    if (editingName) NameDialog(pair, onSave = couple::saveName, onClose = { editingName = false })
     if (editingDetails) TogetherDialog(pair, onSave = couple::saveDetails, onClose = { editingDetails = false })
     AddWidget()
     TextButton(couple::signOut, enabled = !couple.busy) { Text("Sign out") }
