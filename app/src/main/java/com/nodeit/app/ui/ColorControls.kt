@@ -94,7 +94,7 @@ private fun Swatch(name: String, fill: Brush, selected: Boolean, onClick: () -> 
             .border(3.dp, ring, CircleShape)
             .padding(6.dp)
             .background(fill, CircleShape)
-            .border(1.dp, Color(0x333B0D24), CircleShape),
+            .border(1.dp, Color(0x33004042), CircleShape),
     )
 }
 

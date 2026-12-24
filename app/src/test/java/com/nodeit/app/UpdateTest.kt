@@ -39,13 +39,26 @@ class UpdateTest {
     fun readsTheReleaseAndDownloadsIt() {
         files["update.json"] = """{"versionCode": 7, "versionName": "0.7.0", "notes": "New colours"}""".toByteArray()
         files["node-it.apk"] = ByteArray(300_000) { it.toByte() }
-        assertEquals(Release(7, "0.7.0", "New colours"), updates.latest())
+        val release = updates.latest()
+        assertEquals(Release(7, "0.7.0", "New colours"), release)
 
         val progress = mutableListOf<Float>()
-        updates.download { progress += it }
+        updates.download(release) { progress += it }
         assertEquals(1f, progress.last())
         assertEquals(progress.sorted(), progress)
-        assertArrayEquals(files["node-it.apk"], File(app.cacheDir, "update/node-it.apk").readBytes())
+        assertArrayEquals(files["node-it.apk"], File(app.cacheDir, "update/node-it-7.apk").readBytes())
+
+        files.remove("node-it.apk")
+        updates.download(release) { throw AssertionError("A finished download must not start again") }
+    }
+
+    @Test
+    fun aFailedDownloadStartsOver() {
+        val release = Release(7, "0.7.0", "New colours")
+        assertThrows(IOException::class.java) { updates.download(release) {} }
+        files["node-it.apk"] = byteArrayOf(1, 2, 3)
+        updates.download(release) {}
+        assertArrayEquals(files["node-it.apk"], File(app.cacheDir, "update/node-it-7.apk").readBytes())
     }
 
     @Test

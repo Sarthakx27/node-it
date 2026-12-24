@@ -16,34 +16,35 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.em
 import com.nodeit.app.R
 
-private val Blush = Color(0xFFFFE1E6)
-private val Paper = Color(0xFFFFF7F8)
-private val Plum = Color(0xFF3B0D24)
-private val Tomato = Color(0xFFD92D3F)
-private val Cobalt = Color(0xFF3D4FE0)
+private val Mist = Color(0xFFF3F2F8)
+private val Ink = Color(0xFF004042)
+private val Teal = Color(0xFF0B8574)
+private val BrightTeal = Color(0xFF1AC6B1)
+private val Pink = Color(0xFFE0007A)
+private val PaleTeal = Color(0xFFCDEFEB)
 
-// Primary is always "you" and secondary is always "your partner".
+// Teal is always "you" and pink is always "your partner".
 private val Colors = lightColorScheme(
-    primary = Tomato,
+    primary = Teal,
     onPrimary = Color.White,
-    secondary = Cobalt,
+    secondary = Pink,
     onSecondary = Color.White,
-    secondaryContainer = Plum,
-    onSecondaryContainer = Color.White,
-    background = Blush,
-    onBackground = Plum,
-    surface = Paper,
-    onSurface = Plum,
-    surfaceVariant = Color(0xFFF7C6D0),
-    onSurfaceVariant = Color(0xFF76394F),
-    surfaceContainerLow = Paper,
-    surfaceContainer = Paper,
-    surfaceContainerHigh = Paper,
-    surfaceContainerHighest = Color(0xFFF7C6D0),
-    outline = Color(0xFFB06A80),
-    outlineVariant = Color(0xFFE9A9B8),
-    inverseSurface = Plum,
-    inverseOnSurface = Blush,
+    secondaryContainer = BrightTeal,
+    onSecondaryContainer = Ink,
+    background = Mist,
+    onBackground = Ink,
+    surface = Color.White,
+    onSurface = Ink,
+    surfaceVariant = PaleTeal,
+    onSurfaceVariant = Color(0xFF4A6B6D),
+    surfaceContainerLow = Color.White,
+    surfaceContainer = Color.White,
+    surfaceContainerHigh = Color.White,
+    surfaceContainerHighest = PaleTeal,
+    outline = Color(0xFF7FA3A3),
+    outlineVariant = Color(0xFFA9DDD7),
+    inverseSurface = Ink,
+    inverseOnSurface = Color.White,
 )
 
 @OptIn(ExperimentalTextApi::class)

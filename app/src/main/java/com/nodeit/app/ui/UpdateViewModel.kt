@@ -11,6 +11,7 @@ import androidx.lifecycle.viewModelScope
 import com.nodeit.app.BuildConfig
 import com.nodeit.app.NodeItApp
 import com.nodeit.app.update.Release
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -46,13 +47,16 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun install(activity: Activity) {
+        val release = release ?: return
         if (progress != null) return
         progress = 0f
         failed = false
         viewModelScope.launch {
             try {
-                withContext(Dispatchers.IO) { updates.download { progress = it } }
-                activity.startActivity(updates.installIntent())
+                withContext(Dispatchers.IO) { updates.download(release) { progress = it } }
+                activity.startActivity(updates.installIntent(release))
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e("UpdateViewModel", "Update failed", e)
                 failed = true
