@@ -1,8 +1,11 @@
 package com.nodeit.app.drawing
 
+import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import androidx.test.core.app.ApplicationProvider
+import kotlin.math.sin
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -14,7 +17,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
-import kotlin.math.sin
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -23,6 +25,7 @@ class ReplayTest {
     @get:Rule
     val temporary = TemporaryFolder()
 
+    private val context = ApplicationProvider.getApplicationContext<Application>()
     private val top = line(Tool.PENCIL, y = 200f)
     private val bottom = line(Tool.PENCIL, y = 800f)
 
@@ -52,8 +55,27 @@ class ReplayTest {
     @Test
     fun clearedDrawingIsNotSent() {
         val file = File(temporary.root, "replay.zip")
-        writeReplay(file, NoteDocument().add(top).clearInk().add(bottom), null)
-        assertEquals(listOf(false, true), readReplay(file).inkAt(1f))
+        writeReplay(context, file, NoteDocument().add(top).clearInk().add(bottom), null)
+        assertEquals(listOf(false, true), readReplay(context, file).inkAt(1f))
+    }
+
+    @Test
+    fun textIsTypedLetterByLetter() {
+        val text = Stroke(Tool.TEXT, Color.BLACK, 200f, points = listOf(StrokePoint(540f, 540f, 1f)), text = "WWWW")
+        val replay = save(NoteDocument().add(text))
+        val ink = listOf(0f, 0.5f, 1f).map { replay.pageAt(it).darkPixels() }
+        assertEquals(0, ink[0])
+        assertTrue(ink[0] < ink[1] && ink[1] < ink[2])
+    }
+
+    @Test
+    fun touchFindsTurnedText() {
+        val renderer = NoteRenderer(context)
+        val flat = Stroke(Tool.TEXT, Color.BLACK, 100f, points = listOf(StrokePoint(540f, 540f, 1f)), text = "lazy morning")
+        assertTrue(renderer.isOnText(flat, 700f, 540f))
+        assertFalse(renderer.isOnText(flat, 540f, 700f))
+        assertTrue(renderer.isOnText(flat.copy(rotation = 90f), 540f, 700f))
+        assertFalse(renderer.isOnText(flat.copy(rotation = 90f), 700f, 540f))
     }
 
     @Test
@@ -66,7 +88,7 @@ class ReplayTest {
     @Test
     fun noteWithoutInkHasNoReplay() {
         val file = File(temporary.root, "replay.zip")
-        writeReplay(file, NoteDocument(), Bitmap.createBitmap(10, 10, Bitmap.Config.ARGB_8888))
+        writeReplay(context, file, NoteDocument(), Bitmap.createBitmap(10, 10, Bitmap.Config.ARGB_8888))
         assertFalse(file.exists())
     }
 
@@ -79,7 +101,7 @@ class ReplayTest {
             }))
         }
         val file = File(temporary.root, "replay.zip")
-        writeReplay(file, note, null)
+        writeReplay(context, file, note, null)
         println("REPLAY_SIZE 30000 points: ${file.length() / 1024} KB")
         assertTrue(file.length() in 1..500_000)
     }
@@ -89,14 +111,20 @@ class ReplayTest {
 
     private fun save(note: NoteDocument, photo: Bitmap? = null): Replay {
         val file = File(temporary.root, "replay.zip")
-        writeReplay(file, note, photo)
-        return readReplay(file)
+        writeReplay(context, file, note, photo)
+        return readReplay(context, file)
     }
 
     private fun Replay.pageAt(progress: Float): Bitmap {
         val page = Bitmap.createBitmap(1080, 1080, Bitmap.Config.ARGB_8888)
         draw(Canvas(page), progress)
         return page
+    }
+
+    private fun Bitmap.darkPixels(): Int {
+        val pixels = IntArray(width * height)
+        getPixels(pixels, 0, width, 0, 0, width, height)
+        return pixels.count { it == Color.BLACK }
     }
 
     /** Whether there is ink in the middle of the top and the bottom line. */

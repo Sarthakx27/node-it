@@ -11,12 +11,16 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
+import kotlin.math.atan2
 import kotlin.math.hypot
 
 private const val INK_BITMAP_SIZE = 2160
 // Matches the rounded corners of the widget.
 private const val PAGE_CORNER = PAGE_SIZE * 0.09f
 private const val MIN_POINT_DISTANCE = 1.5f
+private const val MIN_TEXT_SIZE = 30f
+private const val MAX_TEXT_SIZE = 500f
 
 data class Brush(val tool: Tool, val color: Int, val width: Float, val opacity: Float)
 
@@ -25,10 +29,13 @@ class DrawingView(
     context: Context,
     private val onStroke: (Stroke) -> Unit,
     private val onPhotoMoved: (PhotoPlacement) -> Unit,
+    private val onTextMoved: (Int, Stroke) -> Unit,
+    /** Gets the index of the text, or null for an empty spot. */
+    private val onTextTap: (Int?, StrokePoint) -> Unit,
 ) : View(context) {
     private enum class Gesture { NONE, DRAW, TRANSFORM }
 
-    private val renderer = NoteRenderer()
+    private val renderer = NoteRenderer(context)
     private val inkBitmap = Bitmap.createBitmap(INK_BITMAP_SIZE, INK_BITMAP_SIZE, Bitmap.Config.ARGB_8888)
     private val inkCanvas = Canvas(inkBitmap).apply { scale(INK_BITMAP_SIZE / PAGE_SIZE, INK_BITMAP_SIZE / PAGE_SIZE) }
     private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -52,6 +59,16 @@ class DrawingView(
     private var lastFocusX = 0f
     private var lastFocusY = 0f
     private var lastSpread = 0f
+    private var lastAngle = 0f
+
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private var heldIndex: Int? = null
+    /** The text under the finger. It is taken out of the ink while it moves, so only the text has to be redrawn. */
+    private var heldText: Stroke? = null
+    private var textGestureMoved = false
+
+    /** The first frame is hidden while a video plays behind this view. Zooming in brings it back. */
+    var videoBehind = false
 
     fun show(document: NoteDocument, photo: Bitmap?, brush: Brush, movingPhoto: Boolean) {
         updateInk(this.document.strokes, document.strokes)
@@ -85,11 +102,12 @@ class DrawingView(
         canvas.translate(viewport.left, viewport.top)
         canvas.scale(viewport.scale, viewport.scale)
         canvas.clipPath(roundedPage)
-        renderer.drawBackground(canvas, document.background, photo)
+        if (!videoBehind || viewport.zoom > 1f) renderer.drawBackground(canvas, document.background, photo)
 
         canvas.saveLayer(inkArea, null)
         canvas.drawBitmap(inkBitmap, null, inkArea, bitmapPaint)
         if (livePoints.isNotEmpty()) renderer.drawStroke(canvas, liveStroke())
+        heldText?.let { renderer.drawStroke(canvas, it) }
         canvas.restore()
 
         if (livePoints.isNotEmpty() && liveTool == Tool.ERASER) {
@@ -104,6 +122,11 @@ class DrawingView(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (!isEnabled) {
             cancelStroke()
+            return true
+        }
+        if (brush.tool == Tool.TEXT && !movingPhoto) {
+            onTextTouch(event)
+            invalidate()
             return true
         }
         when (event.actionMasked) {
@@ -133,6 +156,72 @@ class DrawingView(
         }
         invalidate()
         return true
+    }
+
+    private fun onTextTouch(event: MotionEvent) {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                val x = viewport.toPageX(event.x)
+                val y = viewport.toPageY(event.y)
+                heldIndex = lastText { renderer.isOnText(it, x, y) }
+                textGestureMoved = false
+                rememberFingers(event)
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                // Two fingers often don't fit on the text itself, so they may be anywhere.
+                heldIndex = heldIndex ?: lastText { true }
+                textGestureMoved = true
+                rememberFingers(event)
+            }
+            MotionEvent.ACTION_MOVE -> moveText(event)
+            MotionEvent.ACTION_POINTER_UP -> rememberFingers(event, event.actionIndex)
+            MotionEvent.ACTION_UP -> {
+                if (!textGestureMoved) onTextTap(heldIndex, StrokePoint(viewport.toPageX(event.x), viewport.toPageY(event.y), 1f))
+                putTextBack()
+            }
+            MotionEvent.ACTION_CANCEL -> putTextBack()
+        }
+    }
+
+    private fun lastText(matches: (Stroke) -> Boolean): Int? {
+        val firstVisible = document.strokes.size - document.strokesSinceClear.size
+        return (document.strokes.lastIndex downTo firstVisible).firstOrNull {
+            val stroke = document.strokes[it]
+            stroke.tool == Tool.TEXT && matches(stroke)
+        }
+    }
+
+    private fun moveText(event: MotionEvent) {
+        val oldX = lastFocusX
+        val oldY = lastFocusY
+        val oldSpread = lastSpread
+        val oldAngle = lastAngle
+        if (!textGestureMoved && hypot(event.x - oldX, event.y - oldY) < touchSlop) return
+        textGestureMoved = true
+        rememberFingers(event)
+        val index = heldIndex ?: return
+        val text = heldText ?: document.strokes[index].also { updateInk(document.strokes, document.replace(index, null).strokes) }
+        val middle = text.points.first()
+        val zoomBy = if (oldSpread > 0f && lastSpread > 0f) lastSpread / oldSpread else 1f
+        val x = middle.x + (lastFocusX - oldX) / viewport.scale
+        val y = middle.y + (lastFocusY - oldY) / viewport.scale
+        heldText = text.copy(
+            points = listOf(StrokePoint(x.coerceIn(0f, PAGE_SIZE), y.coerceIn(0f, PAGE_SIZE), 1f)),
+            width = (text.width * zoomBy).coerceIn(MIN_TEXT_SIZE, MAX_TEXT_SIZE),
+            rotation = (text.rotation + lastAngle - oldAngle).mod(360f),
+        )
+    }
+
+    private fun putTextBack() {
+        val index = heldIndex
+        val text = heldText
+        heldIndex = null
+        heldText = null
+        if (index == null || text == null) return
+        val changed = document.replace(index, text)
+        updateInk(document.replace(index, null).strokes, changed.strokes)
+        document = changed
+        onTextMoved(index, text)
     }
 
     private fun isPen(event: MotionEvent, index: Int): Boolean {
@@ -220,6 +309,10 @@ class DrawingView(
         lastFocusY = fingers.map { event.getY(it) }.average().toFloat()
         lastSpread = if (fingers.size < 2) 0f else {
             fingers.map { hypot(event.getX(it) - lastFocusX, event.getY(it) - lastFocusY) }.average().toFloat()
+        }
+        if (fingers.size >= 2) {
+            val (a, b) = fingers
+            lastAngle = Math.toDegrees(atan2(event.getY(b) - event.getY(a), event.getX(b) - event.getX(a)).toDouble()).toFloat()
         }
     }
 }

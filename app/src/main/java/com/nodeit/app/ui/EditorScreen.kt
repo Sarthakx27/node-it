@@ -18,12 +18,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -96,6 +98,7 @@ fun EditorScreen(editor: EditorViewModel, page: DrawingView, couple: Couple?) {
         Sheet.BACKGROUND -> BackgroundSheet(
             color = editor.document.background.color,
             hasPhoto = editor.photo != null,
+            hasVideo = editor.video != null,
             onColor = editor::setBackgroundColor,
             onPickPhoto = {
                 sheet = null
@@ -126,6 +129,12 @@ private fun Canvas(editor: EditorViewModel, page: DrawingView) {
         rise.snapTo(1f)
         rise.animateTo(0f, spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow))
     }
+    val video = editor.video
+    if (video != null) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            VideoPlayer(video, playing = !editor.cameraOpen, Modifier.aspectRatio(1f).clip(NoteShape))
+        }
+    }
     AndroidView(
         modifier = Modifier
             .fillMaxSize()
@@ -140,6 +149,7 @@ private fun Canvas(editor: EditorViewModel, page: DrawingView) {
         },
         update = {
             it.isEnabled = enabled
+            it.videoBehind = video != null
             it.show(document, photo, brush, movingPhoto)
         },
     )
@@ -154,7 +164,7 @@ private fun TopBar(editor: EditorViewModel, onBackground: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text("Node it", Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.headlineSmall)
-        ReplaySwitch(editor.withReplay, editor::changeReplay)
+        if (editor.video == null) ReplaySwitch(editor.withReplay, editor::changeReplay)
         BarIcon(R.drawable.ic_background, "Background", enabled, onBackground)
         BarIcon(R.drawable.ic_clear, "Clear drawing", enabled && editor.document.hasInk, editor::clearInk)
     }
@@ -184,11 +194,12 @@ private fun SendRow(editor: EditorViewModel, couple: Couple?) {
     val canSend = enabled && editor.canSaveNote
     val size by animateFloatAsState(if (canSend) 1f else 0.9f, spring(dampingRatio = 0.5f))
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 40.dp, vertical = 4.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BarIcon(R.drawable.ic_undo, "Undo", enabled && editor.document.canUndo, editor::undo)
+        BarIcon(R.drawable.ic_camera, "Camera", enabled) { editor.cameraOpen = true }
         Button(
             { editor.saveNote(couple) },
             Modifier.size(88.dp).graphicsLayer {
@@ -211,12 +222,13 @@ private fun SendRow(editor: EditorViewModel, couple: Couple?) {
                 Text(if (couple == null) "Save" else "Send")
             }
         }
+        BarIcon(R.drawable.ic_text, "Add text", enabled) { editor.startText(null) }
         BarIcon(R.drawable.ic_redo, "Redo", enabled && editor.document.canRedo, editor::redo)
     }
 }
 
 @Composable
-private fun BarIcon(@DrawableRes icon: Int, label: String, enabled: Boolean, onClick: () -> Unit) {
+fun BarIcon(@DrawableRes icon: Int, label: String, enabled: Boolean, onClick: () -> Unit) {
     val colors = IconButtonDefaults.filledIconButtonColors(
         contentColor = Color.White,
         disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
@@ -252,6 +264,29 @@ private fun ToolPanel(editor: EditorViewModel, onMoreColors: () -> Unit) {
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+        if (editor.tool == Tool.TEXT) {
+            Text(
+                "Tap your text to change it, or an empty spot to add more. Drag to move it. Use two fingers to resize or turn it.",
+                Modifier.height(84.dp).wrapContentHeight(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        } else {
+            BrushSliders(editor, erasing)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ToolButton(R.drawable.ic_pencil, "Pencil", editor.tool == Tool.PENCIL) { editor.tool = Tool.PENCIL }
+            Spacer(Modifier.width(8.dp))
+            ToolButton(R.drawable.ic_eraser, "Eraser", erasing) { editor.tool = Tool.ERASER }
+            Spacer(Modifier.width(12.dp))
+            InkColors(editor.color, editor::pickColor, onMoreColors, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun BrushSliders(editor: EditorViewModel, erasing: Boolean) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (erasing) {
             LabeledSlider("Eraser size", editor.eraserWidth, 10f..240f, "${editor.eraserWidth.roundToInt()}") {
                 editor.eraserWidth = it
@@ -268,13 +303,6 @@ private fun ToolPanel(editor: EditorViewModel, onMoreColors: () -> Unit) {
                     editor.opacity = it
                 }
             }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            ToolButton(R.drawable.ic_pencil, "Pencil", !erasing) { editor.tool = Tool.PENCIL }
-            Spacer(Modifier.width(8.dp))
-            ToolButton(R.drawable.ic_eraser, "Eraser", erasing) { editor.tool = Tool.ERASER }
-            Spacer(Modifier.width(12.dp))
-            InkColors(editor.color, editor::pickColor, onMoreColors, Modifier.weight(1f))
         }
     }
 }

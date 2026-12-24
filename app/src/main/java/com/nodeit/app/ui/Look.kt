@@ -103,7 +103,7 @@ private val pictures = object : LruCache<String, ImageBitmap>(64 * 1024 * 1024) 
 }
 
 @Composable
-private fun picture(file: File): ImageBitmap? {
+fun picture(file: File): ImageBitmap? {
     val image by produceState(pictures[file.path], file) {
         value = pictures[file.path] ?: withContext(Dispatchers.IO) {
             BitmapFactory.decodeFile(file.path)?.asImageBitmap()?.also { pictures.put(file.path, it) }

@@ -1,20 +1,29 @@
 package com.nodeit.app.drawing
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BlendMode
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.roundToInt
 
 private const val CURVE_STEP = 4f
+private const val MAX_TEXT_WIDTH = 980
+// Small text would be hard to grab otherwise.
+private const val TOUCH_MARGIN = 40f
 
 /** Draws notes in page units. */
-class NoteRenderer {
+class NoteRenderer(private val context: Context) {
+    private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
     private val inkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
@@ -44,6 +53,7 @@ class NoteRenderer {
                 drawLine(canvas, stroke)
                 inkPaint.blendMode = null
             }
+            Tool.TEXT -> drawText(canvas, stroke)
             Tool.PENCIL -> {
                 inkPaint.color = stroke.color
                 if (stroke.opacity >= 1f) {
@@ -56,6 +66,36 @@ class NoteRenderer {
                 }
             }
         }
+    }
+
+    private fun drawText(canvas: Canvas, stroke: Stroke) {
+        val middle = stroke.points.first()
+        val layout = layOut(stroke)
+        canvas.save()
+        canvas.translate(middle.x, middle.y)
+        canvas.rotate(stroke.rotation)
+        canvas.translate(-layout.width / 2f, -layout.height / 2f)
+        layout.draw(canvas)
+        canvas.restore()
+    }
+
+    private fun layOut(stroke: Stroke): StaticLayout {
+        textPaint.typeface = context.resources.getFont(stroke.font.resource)
+        textPaint.textSize = stroke.width
+        textPaint.color = stroke.color
+        val width = ceil(Layout.getDesiredWidth(stroke.text, textPaint)).toInt().coerceIn(1, MAX_TEXT_WIDTH)
+        return StaticLayout.Builder.obtain(stroke.text, 0, stroke.text.length, textPaint, width)
+            .setAlignment(Layout.Alignment.ALIGN_CENTER)
+            .build()
+    }
+
+    /** Whether a touch at this point of the page belongs to the text. */
+    fun isOnText(stroke: Stroke, x: Float, y: Float): Boolean {
+        val middle = stroke.points.first()
+        val layout = layOut(stroke)
+        val point = floatArrayOf(x - middle.x, y - middle.y)
+        Matrix().apply { setRotate(-stroke.rotation) }.mapPoints(point)
+        return abs(point[0]) <= layout.width / 2f + TOUCH_MARGIN && abs(point[1]) <= layout.height / 2f + TOUCH_MARGIN
     }
 
     private fun saveStrokeLayer(canvas: Canvas, stroke: Stroke) {

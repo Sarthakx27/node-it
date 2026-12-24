@@ -37,9 +37,12 @@ class NoteDocumentTest {
 
     @Test
     fun draftSurvivesSavingAndLoading() {
-        val note = NoteDocument(Background(0xFFABCDEF.toInt(), "photo.jpg", PhotoPlacement(1.5f, 20f, -30f)))
+        val note = NoteDocument(Background(0xFFABCDEF.toInt(), "photo.jpg", placement = PhotoPlacement(1.5f, 20f, -30f)))
             .add(line).add(rub).add(Stroke(Tool.CLEAR)).add(line)
+            .add(Stroke(Tool.TEXT, 5, 130f, 1f, listOf(StrokePoint(540f, 500f, 1f)), "lazy morning ☕", TextFont.SCRIPT, 12.5f))
         assertEquals(note, noteFromJson(note.toJson()))
+        val video = NoteDocument(Background(photoFile = "photo.jpg", videoFile = "video.mp4"))
+        assertEquals(video, noteFromJson(video.toJson()))
         assertEquals(NoteDocument(), noteFromJson(NoteDocument().toJson()))
     }
 

@@ -3,10 +3,12 @@ package com.nodeit.app
 import android.app.Activity
 import com.nodeit.app.couple.Couple
 import com.nodeit.app.couple.CoupleService
+import com.nodeit.app.couple.NoteVideo
 import com.nodeit.app.couple.PairingException
 import com.nodeit.app.couple.PairingProblem
 import com.nodeit.app.couple.RemoteNote
 import com.nodeit.app.couple.RemoteText
+import com.nodeit.app.history.SavedNote
 import com.nodeit.app.update.Updates
 import java.io.File
 import java.io.IOException
@@ -59,11 +61,15 @@ class FakeCoupleService : CoupleService {
     override suspend fun notes(coupleId: String, offset: Int, count: Int) =
         stored.sortedByDescending { it.createdAt }.drop(offset).take(count)
 
-    override suspend fun send(noteId: String, coupleId: String, picture: File, replay: File?) {
+    val videos = mutableMapOf<String, NoteVideo>()
+    override suspend fun downloadVideo(noteId: String, coupleId: String) = videos[noteId]
+    override suspend fun send(note: SavedNote, coupleId: String) {
+        val noteId = note.id
         if (stored.none { it.id == noteId }) {
-            pictures[noteId] = picture.readBytes()
-            replay?.let { replays[noteId] = it.readBytes() }
-            stored += RemoteNote(noteId, "me", Instant.now(), onWidget = false, opened = false, hasReplay = replay != null)
+            pictures[noteId] = note.picture.readBytes()
+            note.replay?.let { replays[noteId] = it.readBytes() }
+            note.video?.let { videos[noteId] = NoteVideo(it.readBytes(), note.overlay!!.readBytes()) }
+            stored += RemoteNote(noteId, "me", Instant.now(), onWidget = false, opened = false, note.replay != null, note.video != null)
         }
         if (failAfterSend) throw IOException("Connection lost")
     }

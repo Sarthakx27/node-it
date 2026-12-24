@@ -36,6 +36,9 @@ data class SavedNote(
     val thumbnail: File,
     /** How the note was drawn, if the sender included that. */
     val replay: File? = null,
+    val video: File? = null,
+    /** What was drawn on the video, on a see-through background. */
+    val overlay: File? = null,
 ) : FeedItem {
     val isNew get() = fromPartner && delivery != Delivery.OPENED
 }

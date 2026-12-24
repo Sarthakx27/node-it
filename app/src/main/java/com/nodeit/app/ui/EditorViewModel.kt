@@ -3,6 +3,7 @@ package com.nodeit.app.ui
 import android.app.Application
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.net.Uri
 import android.util.Log
 import androidx.compose.runtime.getValue
@@ -19,8 +20,11 @@ import com.nodeit.app.drawing.Background
 import com.nodeit.app.drawing.Brush
 import com.nodeit.app.drawing.DraftStore
 import com.nodeit.app.drawing.NoteDocument
+import com.nodeit.app.drawing.PAGE_SIZE
 import com.nodeit.app.drawing.PhotoPlacement
 import com.nodeit.app.drawing.Stroke
+import com.nodeit.app.drawing.StrokePoint
+import com.nodeit.app.drawing.TextFont
 import com.nodeit.app.drawing.Tool
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -33,6 +37,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 private const val SAVE_DELAY_MS = 400L
+private const val TEXT_SIZE = 130f
 
 class EditorViewModel(application: Application) : AndroidViewModel(application) {
     private val drafts = DraftStore(application)
@@ -49,6 +54,11 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         private set
     var photo by mutableStateOf<Bitmap?>(null)
         private set
+    val video get() = document.background.videoFile?.let(drafts::photoFile)
+    var cameraOpen by mutableStateOf(false)
+    /** The text being typed, with its place among the strokes, or no place if it is new. */
+    var typing by mutableStateOf<Pair<Int?, Stroke>?>(null)
+    private var font = TextFont.HANDWRITTEN
     var movingPhoto by mutableStateOf(false)
     /** Counts the notes saved or sent since the app was opened. */
     var notesFinished by mutableIntStateOf(0)
@@ -97,12 +107,49 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     fun setBackgroundColor(newColor: Int) = changeBackground(document.background.copy(color = newColor))
     fun movePhoto(placement: PhotoPlacement) = changeBackground(document.background.copy(placement = placement))
 
-    fun setPhoto(uri: Uri) {
+    fun moveText(index: Int, text: Stroke) = change(document.replace(index, text))
+
+    fun startText(index: Int?, place: StrokePoint = StrokePoint(PAGE_SIZE / 2, PAGE_SIZE / 2, 1f)) {
+        tool = Tool.TEXT
+        // White is easier to read on most photos.
+        val newColor = if (photo != null) Color.WHITE else color
+        typing = index to (index?.let { document.strokes[it] } ?: Stroke(Tool.TEXT, newColor, TEXT_SIZE, points = listOf(place), font = font))
+    }
+
+    fun finishText(text: Stroke) {
+        val index = typing?.first
+        typing = null
+        font = text.font
+        when {
+            index != null -> change(document.replace(index, text.takeIf { it.text.isNotEmpty() }))
+            text.text.isNotEmpty() -> change(document.add(text))
+        }
+    }
+
+    fun usePhoto(file: File) {
+        cameraOpen = false
+        setPhoto(Uri.fromFile(file), move = false)
+    }
+
+    fun useVideo(file: File) {
+        cameraOpen = false
+        viewModelScope.launch {
+            try {
+                val (video, frame, bitmap) = withContext(Dispatchers.IO) { drafts.importVideo(file) }
+                replacePhoto(frame, bitmap, video)
+            } catch (e: Exception) {
+                Log.e("EditorViewModel", "Video import failed", e)
+                message = "That video couldn't be opened. Try again."
+            }
+        }
+    }
+
+    fun setPhoto(uri: Uri, move: Boolean = true) {
         viewModelScope.launch {
             try {
                 val (name, bitmap) = withContext(Dispatchers.IO) { drafts.importPhoto(uri) }
                 replacePhoto(name, bitmap)
-                movingPhoto = true
+                movingPhoto = move
             } catch (e: Exception) {
                 Log.e("EditorViewModel", "Photo import failed", e)
                 message = "That photo couldn't be opened. Try another one."
@@ -136,7 +183,10 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    app.history.add(document, photo, document.background.photoFile?.let(drafts::photoFile), couple?.id, withReplay)
+                    app.history.add(
+                        document, photo, document.background.photoFile?.let(drafts::photoFile), couple?.id,
+                        withReplay = withReplay && video == null, video,
+                    )
                 }
                 document = document.copy(strokes = emptyList(), undone = emptyList(), background = document.background.copy(color = Background().color))
                 replacePhoto(null, null)
@@ -152,13 +202,13 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    private fun replacePhoto(name: String?, bitmap: Bitmap?) {
-        val oldName = document.background.photoFile
+    private fun replacePhoto(name: String?, bitmap: Bitmap?, video: String? = null) {
+        val old = listOfNotNull(document.background.photoFile, document.background.videoFile)
         photo = bitmap
-        document = document.copy(background = document.background.copy(photoFile = name, placement = PhotoPlacement()))
+        document = document.copy(background = document.background.copy(photoFile = name, videoFile = video, placement = PhotoPlacement()))
         viewModelScope.launch {
             // The old file goes only after a draft that no longer needs it is safely on disk.
-            if (save() && oldName != null) withContext(Dispatchers.IO) { drafts.deletePhoto(oldName) }
+            if (save()) withContext(Dispatchers.IO) { old.forEach(drafts::deletePhoto) }
         }
     }
 

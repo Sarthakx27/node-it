@@ -4,14 +4,15 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.util.AtomicFile
 import android.util.Log
+import kotlin.math.max
+import kotlin.math.roundToInt
 import java.io.File
 import java.io.IOException
 import java.util.UUID
-import kotlin.math.max
-import kotlin.math.roundToInt
 
 private const val MAX_PHOTO_SIDE = 2160
 
@@ -32,9 +33,10 @@ class DraftStore(private val context: Context) {
             noteFile.copyTo(File(folder, "note-unreadable.json"), overwrite = true)
             return Draft(NoteDocument(), null)
         }
-        val photo = document.background.photoFile?.let { BitmapFactory.decodeFile(File(folder, it).path) }
+        val videoLost = document.background.videoFile?.let { !photoFile(it).exists() } ?: false
+        val photo = document.background.photoFile?.takeIf { !videoLost }?.let { BitmapFactory.decodeFile(File(folder, it).path) }
         if (photo == null) {
-            return Draft(document.copy(background = document.background.copy(photoFile = null)), null)
+            return Draft(document.copy(background = document.background.copy(photoFile = null, videoFile = null)), null)
         }
         return Draft(document, photo)
     }
@@ -68,6 +70,19 @@ class DraftStore(private val context: Context) {
         val name = "photo-${UUID.randomUUID()}.jpg"
         File(folder, name).outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
         return name to bitmap
+    }
+
+    /** Returns the names of the video and of its first frame, with that frame. */
+    fun importVideo(video: File): Triple<String, String, Bitmap> {
+        val bitmap = MediaMetadataRetriever().use {
+            it.setDataSource(video.path)
+            it.getFrameAtTime(0)
+        } ?: throw IOException("The video has no picture")
+        val id = UUID.randomUUID()
+        val frame = "photo-$id.jpg"
+        photoFile(frame).outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        video.copyTo(photoFile("video-$id.mp4"))
+        return Triple("video-$id.mp4", frame, bitmap)
     }
 
     /** Copies a received note as it is, because it already has the right size. */

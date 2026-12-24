@@ -64,10 +64,10 @@ private val PagePalette = listOf(
 )
 
 @Composable
-fun InkColors(selected: Int, onPick: (Int) -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier) {
+fun InkColors(selected: Int, onPick: (Int) -> Unit, onMore: (() -> Unit)?, modifier: Modifier = Modifier) {
     Row(modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
         val rainbow = Brush.sweepGradient(HueColors)
-        Swatch("More colours", rainbow, InkPalette.none { it.value == selected }, onMore)
+        if (onMore != null) Swatch("More colours", rainbow, InkPalette.none { it.value == selected }, onMore)
         InkPalette.forEach { Swatch(it, selected, onPick) }
     }
 }
@@ -113,6 +113,7 @@ fun ColorSheet(color: Int, onPick: (Int) -> Unit, onClose: () -> Unit) {
 fun BackgroundSheet(
     color: Int,
     hasPhoto: Boolean,
+    hasVideo: Boolean,
     onColor: (Int) -> Unit,
     onPickPhoto: () -> Unit,
     onMovePhoto: () -> Unit,
@@ -127,9 +128,9 @@ fun BackgroundSheet(
             Text("Background", style = MaterialTheme.typography.titleLarge)
             Text("Change it any time. Your drawing stays.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Button(onPickPhoto) { Text(if (hasPhoto) "Change photo" else "Choose a photo") }
+                Button(onPickPhoto) { Text(if (hasPhoto && !hasVideo) "Change photo" else "Choose a photo") }
                 if (hasPhoto) {
-                    TextButton(onMovePhoto) { Text("Move") }
+                    if (!hasVideo) TextButton(onMovePhoto) { Text("Move") }
                     TextButton(onRemovePhoto) { Text("Remove") }
                 }
             }

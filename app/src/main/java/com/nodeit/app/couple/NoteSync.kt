@@ -30,8 +30,8 @@ private const val MAX_TRIES = 10
 // After a reinstall the whole history arrives again, and that is not news.
 private val NEWS_AGE = Duration.ofDays(1)
 
-/** Something new from the partner: either a text, or a drawing with its picture. */
-class Arrival(val id: String, val partnerName: String, val text: String? = null, val picture: ByteArray? = null)
+/** Something new from the partner: either a text, or a note with its picture. */
+class Arrival(val id: String, val partnerName: String, val text: String? = null, val picture: ByteArray? = null, val isVideo: Boolean = false)
 
 /** Sends waiting notes and fetches new ones. Safe to stop and repeat at any point. */
 class NoteSync(
@@ -76,7 +76,7 @@ class NoteSync(
 
     private suspend fun sendWaiting(coupleId: String) {
         history.waiting(coupleId).forEach {
-            service.send(it.id, coupleId, it.picture, it.replay)
+            service.send(it, coupleId)
             history.setDelivery(it.id, Delivery.SENT)
         }
     }
@@ -128,9 +128,12 @@ class NoteSync(
         missing.asReversed().forEach {
             val picture = service.download(it.id, couple.id)
             val replay = if (it.hasReplay) service.downloadReplay(it.id, couple.id) else null
+            val video = if (it.hasVideo) service.downloadVideo(it.id, couple.id) else null
             val fromPartner = it.senderId != me
-            history.receive(it.id, it.createdAt, couple.id, fromPartner, it.delivery(), picture, replay)
-            if (fromPartner && !it.opened && isNews(it.createdAt)) announce(Arrival(it.id, couple.partnerName, picture = picture))
+            history.receive(it.id, it.createdAt, couple.id, fromPartner, it.delivery(), picture, replay, video)
+            if (fromPartner && !it.opened && isNews(it.createdAt)) {
+                announce(Arrival(it.id, couple.partnerName, picture = picture, isVideo = video != null))
+            }
         }
         return newest
     }

@@ -103,6 +103,7 @@ fun FeedScreen(
     feed: FeedViewModel,
     people: CoupleViewModel,
     hasUnfinishedDrawing: Boolean,
+    onCamera: () -> Unit,
     onDrawBack: (SavedNote) -> Unit,
 ) {
     val couple = people.couple
@@ -188,15 +189,22 @@ fun FeedScreen(
                 if (items.isEmpty()) fullWidth("empty") { EmptyMessage(view) }
             }
             if (couple != null && view == FeedView.ALL) {
-                ReplyBar(
-                    couple.partnerName,
-                    onSend = {
-                        feed.sendText(it, couple)
-                        // The cards above can fill the screen and hide the new message.
-                        scope.launch { grid.animateScrollToItem(if (hasThrowbacks) 2 else 1) }
-                    },
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                )
+                Row(
+                    Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ReplyBar(
+                        couple.partnerName,
+                        onSend = {
+                            feed.sendText(it, couple)
+                            // The cards above can fill the screen and hide the new message.
+                            scope.launch { grid.animateScrollToItem(if (hasThrowbacks) 2 else 1) }
+                        },
+                        Modifier.weight(1f),
+                    )
+                    BarIcon(R.drawable.ic_camera, "Camera", enabled = true, onCamera)
+                }
             }
         }
         AnimatedVisibility(openNoteId != null, enter = fadeIn() + slideInVertically { it / 12 }, exit = fadeOut() + slideOutVertically { it / 12 }) {
@@ -204,6 +212,7 @@ fun FeedScreen(
             val noteId = remember { openNoteId.orEmpty() }
             Timeline(
                 shown, items, noteId, people, hasUnfinishedDrawing,
+                onCamera = onCamera,
                 onSendText = { body -> couple?.let { feed.sendText(body, it) } },
                 onDrawBack = onDrawBack,
                 onOpened = feed::markOpened,
@@ -325,6 +334,9 @@ private fun NoteTile(note: SavedNote, onOpen: () -> Unit) = NoteCard(note, note.
 private fun NoteCard(note: SavedNote, image: File, shape: Shape, onOpen: () -> Unit) {
     Box(Modifier.aspectRatio(1f).clip(shape).clickable(onClick = onOpen)) {
         NoteImage(image, "Note from ${note.formattedTime()}")
+        if (note.video != null) {
+            Icon(painterResource(R.drawable.ic_play), "Video", Modifier.align(Alignment.Center).size(48.dp), tint = Color.White.copy(alpha = 0.85f))
+        }
         if (note.isNew) {
             Text(
                 "New",
@@ -417,6 +429,7 @@ private fun Timeline(
     firstNoteId: String,
     people: CoupleViewModel,
     hasUnfinishedDrawing: Boolean,
+    onCamera: () -> Unit,
     onSendText: (String) -> Unit,
     onDrawBack: (SavedNote) -> Unit,
     onOpened: (SavedNote) -> Unit,
@@ -494,6 +507,8 @@ private fun Timeline(
                     Modifier.height(56.dp),
                     contentPadding = PaddingValues(horizontal = 16.dp),
                 ) { Text("Draw back", style = MaterialTheme.typography.titleMedium) }
+            } else {
+                BarIcon(R.drawable.ic_camera, "Camera", enabled = true, onCamera)
             }
         }
     }

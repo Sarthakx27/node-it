@@ -24,6 +24,7 @@ fun noteFromJson(text: String): NoteDocument {
 private fun Background.toJson() = JSONObject()
     .put("color", color)
     .put("photo", photoFile)
+    .put("video", videoFile)
     .put("zoom", placement.zoom.toDouble())
     .put("offsetX", placement.offsetX.toDouble())
     .put("offsetY", placement.offsetY.toDouble())
@@ -31,6 +32,7 @@ private fun Background.toJson() = JSONObject()
 private fun backgroundFromJson(json: JSONObject) = Background(
     color = json.getInt("color"),
     photoFile = if (json.has("photo")) json.getString("photo") else null,
+    videoFile = if (json.has("video")) json.getString("video") else null,
     placement = PhotoPlacement(json.float("zoom"), json.float("offsetX"), json.float("offsetY")),
 )
 
@@ -40,6 +42,9 @@ private fun Stroke.toJson() = JSONObject()
     .put("width", width.toDouble())
     .put("opacity", opacity.toDouble())
     .put("points", JSONArray(points.flatMap { listOf(it.x.rounded(), it.y.rounded(), it.widthFactor.rounded()) }))
+    .also {
+        if (tool == Tool.TEXT) it.put("text", text).put("font", font.name).put("rotation", rotation.rounded())
+    }
 
 private fun strokeFromJson(json: JSONObject): Stroke {
     val values = json.getJSONArray("points")
@@ -55,6 +60,9 @@ private fun strokeFromJson(json: JSONObject): Stroke {
                 values.getDouble(it * 3 + 2).toFloat(),
             )
         },
+        text = json.optString("text"),
+        font = if (json.has("font")) TextFont.valueOf(json.getString("font")) else TextFont.HANDWRITTEN,
+        rotation = if (json.has("rotation")) json.float("rotation") else 0f,
     )
 }
 

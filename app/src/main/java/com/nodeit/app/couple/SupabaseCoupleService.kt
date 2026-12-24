@@ -7,6 +7,7 @@ import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.nodeit.app.history.SavedNote
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.Google
@@ -38,6 +39,8 @@ private const val SUPABASE_URL = "https://voeposfotwohwadveewn.supabase.co"
 private const val SUPABASE_KEY = "sb_publishable_49swsO0vf9EPQGbcCfztxQ_-E8DIb8t"
 private const val GOOGLE_CLIENT_ID = "736104449477-35u9nukbui939sipih7301qe84q3tp9a.apps.googleusercontent.com"
 
+
+private val WEBP = ContentType("image", "webp")
 
 class SupabaseCoupleService : CoupleService {
     private val supabase = createSupabaseClient(SUPABASE_URL, SUPABASE_KEY) {
@@ -148,14 +151,22 @@ class SupabaseCoupleService : CoupleService {
                 onWidget = it.onWidgetAt != null,
                 opened = it.openedAt != null,
                 hasReplay = it.hasReplay,
+                hasVideo = it.hasVideo,
             )
         }
 
-    override suspend fun send(noteId: String, coupleId: String, picture: File, replay: File?) {
-        upload("notes", picturePath(noteId, coupleId), picture, ContentType("image", "webp"))
-        val hasReplay = replay != null && sendReplay(noteId, coupleId, replay)
+    override suspend fun send(note: SavedNote, coupleId: String) {
+        val noteId = note.id
+        upload("notes", picturePath(noteId, coupleId), note.picture, WEBP)
+        val hasReplay = note.replay != null && sendExtra {
+            upload("replays", replayPath(noteId, coupleId), note.replay, ContentType("application", "zip"))
+        }
+        val hasVideo = note.video != null && note.overlay != null && sendExtra {
+            upload("notes", overlayPath(noteId, coupleId), note.overlay, WEBP)
+            upload("videos", videoPath(noteId, coupleId), note.video, ContentType("video", "mp4"))
+        }
         try {
-            supabase.from("notes").insert(NewNote(noteId, coupleId, requireUserId(), hasReplay))
+            supabase.from("notes").insert(NewNote(noteId, coupleId, requireUserId(), hasReplay, hasVideo))
         } catch (e: RestException) {
             if (!noteExists(noteId)) throw e
         }
@@ -206,12 +217,12 @@ class SupabaseCoupleService : CoupleService {
         }
     }
 
-    private suspend fun sendReplay(noteId: String, coupleId: String, replay: File) = try {
-        upload("replays", replayPath(noteId, coupleId), replay, ContentType("application", "zip"))
+    private suspend fun sendExtra(send: suspend () -> Unit) = try {
+        send()
         true
     } catch (e: RestException) {
-        // The picture matters more, so the note goes out without its replay.
-        Log.w("SupabaseCoupleService", "The replay was refused", e)
+        // The picture matters more, so the note goes out without its replay or video.
+        Log.w("SupabaseCoupleService", "A replay or video was refused", e)
         false
     }
 
@@ -225,6 +236,16 @@ class SupabaseCoupleService : CoupleService {
         supabase.storage.from("replays").downloadAuthenticated(replayPath(noteId, coupleId))
     } catch (e: RestException) {
         Log.w("SupabaseCoupleService", "The replay could not be fetched", e)
+        null
+    }
+
+    override suspend fun downloadVideo(noteId: String, coupleId: String) = try {
+        NoteVideo(
+            video = supabase.storage.from("videos").downloadAuthenticated(videoPath(noteId, coupleId)),
+            overlay = supabase.storage.from("notes").downloadAuthenticated(overlayPath(noteId, coupleId)),
+        )
+    } catch (e: RestException) {
+        Log.w("SupabaseCoupleService", "The video could not be fetched", e)
         null
     }
 
@@ -243,6 +264,10 @@ class SupabaseCoupleService : CoupleService {
     private fun picturePath(noteId: String, coupleId: String) = "$coupleId/$noteId.webp"
 
     private fun replayPath(noteId: String, coupleId: String) = "$coupleId/$noteId.zip"
+
+    private fun videoPath(noteId: String, coupleId: String) = "$coupleId/$noteId.mp4"
+
+    private fun overlayPath(noteId: String, coupleId: String) = "$coupleId/$noteId-overlay.webp"
 
     private fun requireUserId() = checkNotNull(supabase.auth.currentUserOrNull()?.id) { "Not signed in" }
 
@@ -273,6 +298,7 @@ class SupabaseCoupleService : CoupleService {
         @SerialName("couple_id") val coupleId: String,
         @SerialName("sender_id") val senderId: String,
         @SerialName("has_replay") val hasReplay: Boolean,
+        @SerialName("has_video") val hasVideo: Boolean,
     )
 
     @Serializable
@@ -300,5 +326,6 @@ class SupabaseCoupleService : CoupleService {
         @SerialName("on_widget_at") val onWidgetAt: String?,
         @SerialName("opened_at") val openedAt: String?,
         @SerialName("has_replay") val hasReplay: Boolean = false,
+        @SerialName("has_video") val hasVideo: Boolean = false,
     )
 }

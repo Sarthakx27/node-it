@@ -7,6 +7,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import com.nodeit.app.couple.NoteVideo
 import com.nodeit.app.drawing.NoteDocument
 import com.nodeit.app.drawing.NoteRenderer
 import com.nodeit.app.drawing.PAGE_SIZE
@@ -22,9 +23,11 @@ import java.util.UUID
 
 private const val THUMBNAIL_SIZE = 480
 private const val REPLAY_FILE = "replay.zip"
+private const val VIDEO_FILE = "video.mp4"
+private const val OVERLAY_FILE = "overlay.webp"
 
 /** Finished notes, kept on the phone. All calls block and belong on a background thread. */
-class HistoryStore(context: Context) {
+class HistoryStore(private val context: Context) {
     private val folder = File(context.filesDir, "notes")
     private val database = Database(context)
 
@@ -55,6 +58,8 @@ class HistoryStore(context: Context) {
                     picture = File(folder, "$id/picture.webp"),
                     thumbnail = File(folder, "$id/thumbnail.webp"),
                     replay = File(folder, "$id/$REPLAY_FILE").takeIf(File::exists),
+                    video = File(folder, "$id/$VIDEO_FILE").takeIf(File::exists),
+                    overlay = File(folder, "$id/$OVERLAY_FILE").takeIf(File::exists),
                 )
             }
         }
@@ -72,24 +77,35 @@ class HistoryStore(context: Context) {
     }
 
     /** With a couple, the note waits to be sent. Without one, it stays on this phone. */
-    fun add(document: NoteDocument, photo: Bitmap?, photoFile: File?, coupleId: String?, withReplay: Boolean = false) {
+    fun add(
+        document: NoteDocument, photo: Bitmap?, photoFile: File?, coupleId: String?,
+        withReplay: Boolean = false, video: File? = null,
+    ) {
         val delivery = if (coupleId == null) Delivery.LOCAL else Delivery.WAITING
         store(UUID.randomUUID().toString(), Instant.now(), coupleId, fromPartner = false, delivery) { noteFolder ->
             // The strokes are kept too, so a saved note can be drawn on again later.
             File(noteFolder, "note.json").writeText(document.toJson())
             photoFile?.copyTo(File(noteFolder, photoFile.name))
-            if (withReplay) writeReplay(File(noteFolder, REPLAY_FILE), document, photo)
+            if (withReplay) writeReplay(context, File(noteFolder, REPLAY_FILE), document, photo)
+            if (video != null) {
+                video.copyTo(File(noteFolder, VIDEO_FILE))
+                drawInk(document).writeTo(File(noteFolder, OVERLAY_FILE))
+            }
             drawPicture(document, photo).also { it.writeTo(File(noteFolder, "picture.webp")) }
         }
     }
 
     fun receive(
         id: String, createdAt: Instant, coupleId: String, fromPartner: Boolean, delivery: Delivery,
-        bytes: ByteArray, replay: ByteArray? = null,
+        bytes: ByteArray, replay: ByteArray? = null, video: NoteVideo? = null,
     ) {
         store(id, createdAt, coupleId, fromPartner, delivery) { noteFolder ->
             File(noteFolder, "picture.webp").writeBytes(bytes)
             replay?.let { File(noteFolder, REPLAY_FILE).writeBytes(it) }
+            video?.let {
+                File(noteFolder, VIDEO_FILE).writeBytes(it.video)
+                File(noteFolder, OVERLAY_FILE).writeBytes(it.overlay)
+            }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: throw IOException("Note $id is not a picture")
         }
     }
@@ -190,12 +206,17 @@ class HistoryStore(context: Context) {
         val size = PAGE_SIZE.toInt()
         val picture = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(picture)
-        val renderer = NoteRenderer()
-        renderer.drawBackground(canvas, document.background, photo)
-        canvas.saveLayer(0f, 0f, PAGE_SIZE, PAGE_SIZE, null)
-        document.strokesSinceClear.forEach { renderer.drawStroke(canvas, it) }
-        canvas.restore()
+        NoteRenderer(context).drawBackground(canvas, document.background, photo)
+        canvas.drawBitmap(drawInk(document), 0f, 0f, null)
         return picture
+    }
+
+    private fun drawInk(document: NoteDocument): Bitmap {
+        val ink = Bitmap.createBitmap(PAGE_SIZE.toInt(), PAGE_SIZE.toInt(), Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(ink)
+        val renderer = NoteRenderer(context)
+        document.strokesSinceClear.forEach { renderer.drawStroke(canvas, it) }
+        return ink
     }
 
     private fun Bitmap.writeTo(file: File) {

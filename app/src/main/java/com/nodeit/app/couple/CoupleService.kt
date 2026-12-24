@@ -1,7 +1,7 @@
 package com.nodeit.app.couple
 
 import android.app.Activity
-import java.io.File
+import com.nodeit.app.history.SavedNote
 import java.time.Instant
 import java.time.LocalDate
 
@@ -23,7 +23,11 @@ data class RemoteNote(
     val onWidget: Boolean,
     val opened: Boolean,
     val hasReplay: Boolean = false,
+    val hasVideo: Boolean = false,
 )
+
+/** The overlay is what was drawn on the video. */
+class NoteVideo(val video: ByteArray, val overlay: ByteArray)
 
 data class RemoteText(val id: String, val senderId: String, val createdAt: Instant, val body: String)
 
@@ -54,9 +58,10 @@ interface CoupleService {
     suspend fun notes(coupleId: String, offset: Int, count: Int): List<RemoteNote>
 
     /** Safe to repeat for the same note. */
-    suspend fun send(noteId: String, coupleId: String, picture: File, replay: File?)
+    suspend fun send(note: SavedNote, coupleId: String)
     suspend fun download(noteId: String, coupleId: String): ByteArray
     suspend fun downloadReplay(noteId: String, coupleId: String): ByteArray?
+    suspend fun downloadVideo(noteId: String, coupleId: String): NoteVideo?
 
     /** Newest first. */
     suspend fun texts(coupleId: String, offset: Int, count: Int): List<RemoteText>

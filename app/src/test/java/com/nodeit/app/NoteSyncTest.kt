@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import androidx.test.core.app.ApplicationProvider
 import com.nodeit.app.couple.Couple
 import com.nodeit.app.couple.NoteSync
+import com.nodeit.app.couple.RemoteNote
 import com.nodeit.app.couple.RemoteText
 import com.nodeit.app.drawing.NoteDocument
 import com.nodeit.app.drawing.Stroke
@@ -14,6 +15,7 @@ import com.nodeit.app.history.Delivery
 import com.nodeit.app.history.HistoryStore
 import com.nodeit.app.history.SavedText
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -25,6 +27,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
 import java.time.Instant
 
@@ -131,6 +134,22 @@ class NoteSyncTest {
         run()
         assertEquals(1, server.replays.size)
         assertEquals(server.replays.keys, server.stored.filter { it.hasReplay }.map { it.id }.toSet())
+    }
+
+    @Test
+    fun videoTravelsWithWhatWasDrawnOnIt() {
+        val video = File(app.cacheDir, "clip.mp4").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        history.add(NoteDocument(), null, null, "couple", video = video)
+        run()
+        val id = history.list().single().id
+        assertTrue(server.stored.single().hasVideo)
+        server.stored += RemoteNote("n1", "partner", Instant.now(), onWidget = false, opened = false, hasVideo = true)
+        server.pictures["n1"] = picture
+        server.videos["n1"] = server.videos.getValue(id)
+        run()
+        val arrived = history.list().single { it.fromPartner }
+        assertArrayEquals(byteArrayOf(1, 2, 3), arrived.video!!.readBytes())
+        assertTrue(arrived.overlay!!.length() > 0)
     }
 
     @Test

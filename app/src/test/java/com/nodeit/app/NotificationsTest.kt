@@ -43,9 +43,9 @@ class NotificationsTest {
         app.service.texts += RemoteText("t1", "partner", Instant.now(), "I miss you!")
         runBlocking { app.sync.run() }
         val byText = shown.allNotifications.associateBy { it.extras.getCharSequence(Notification.EXTRA_TEXT).toString() }
-        assertEquals(setOf("Sent you a drawing", "I miss you!"), byText.keys)
+        assertEquals(setOf("Sent you a note", "I miss you!"), byText.keys)
         assertTrue(byText.values.all { it.extras.getCharSequence(Notification.EXTRA_TITLE).toString() == "Asha" })
-        val drawing = shadowOf(byText.getValue("Sent you a drawing").contentIntent).savedIntent
+        val drawing = shadowOf(byText.getValue("Sent you a note").contentIntent).savedIntent
         assertEquals("n1", drawing.getStringExtra(MainActivity.OPEN_NOTE))
         val text = shadowOf(byText.getValue("I miss you!").contentIntent).savedIntent
         assertTrue(text.getBooleanExtra(MainActivity.OPEN_FEED, false))

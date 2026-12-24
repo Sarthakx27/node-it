@@ -65,7 +65,7 @@ fun MainScreen(editor: EditorViewModel, feed: FeedViewModel, couple: CoupleViewM
 
     // Kept while other tabs are open, because building the page again is slow.
     val context = LocalContext.current
-    val page = remember { DrawingView(context, editor::addStroke, editor::movePhoto) }
+    val page = remember { DrawingView(context, editor::addStroke, editor::movePhoto, editor::moveText, editor::startText) }
 
     val colors = MaterialTheme.colorScheme
     val drawing = tab == Tab.DRAW
@@ -81,6 +81,11 @@ fun MainScreen(editor: EditorViewModel, feed: FeedViewModel, couple: CoupleViewM
                     feed,
                     couple,
                     hasUnfinishedDrawing = editor.canSaveNote,
+                    onCamera = {
+                        feed.openNoteId = null
+                        tab = Tab.DRAW
+                        editor.cameraOpen = true
+                    },
                     onDrawBack = {
                         editor.drawOn(it.picture)
                         feed.openNoteId = null
@@ -113,4 +118,7 @@ fun MainScreen(editor: EditorViewModel, feed: FeedViewModel, couple: CoupleViewM
             }
         }
     }
+
+    if (editor.cameraOpen) CameraScreen(editor::usePhoto, editor::useVideo, onClose = { editor.cameraOpen = false })
+    editor.typing?.let { (_, text) -> TextEntry(text, editor::finishText, onCancel = { editor.typing = null }) }
 }

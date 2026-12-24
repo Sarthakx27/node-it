@@ -13,7 +13,7 @@ import com.nodeit.app.couple.Arrival
 
 private const val CHANNEL = "partner"
 
-/** Tells the person about a new drawing or message. Does nothing if they have turned notifications off. */
+/** Tells the person about a new note or message. Does nothing if they have turned notifications off. */
 class Notifications(private val context: Context) {
     private val manager = context.getSystemService(NotificationManager::class.java)
 
@@ -31,7 +31,7 @@ class Notifications(private val context: Context) {
             .setSmallIcon(R.drawable.ic_feed)
             .setColor(context.getColor(R.color.teal))
             .setContentTitle(arrival.partnerName)
-            .setContentText(arrival.text ?: context.getString(R.string.notification_drawing))
+            .setContentText(arrival.text ?: context.getString(if (arrival.isVideo) R.string.notification_video else R.string.notification_note))
             .setContentIntent(PendingIntent.getActivity(context, arrival.id.hashCode(), open, flags))
             .setCategory(Notification.CATEGORY_MESSAGE)
             .setAutoCancel(true)
