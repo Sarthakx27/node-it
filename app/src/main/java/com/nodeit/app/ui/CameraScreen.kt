@@ -1,8 +1,6 @@
 package com.nodeit.app.ui
 
 import android.Manifest.permission.CAMERA
-import android.Manifest.permission.RECORD_AUDIO
-import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -13,7 +11,7 @@ import android.util.Rational
 import android.view.Surface
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
@@ -92,13 +90,13 @@ private const val MAX_VIDEO_MS = 10_000L
 // About 2.5 MB for the longest video, so that free storage lasts.
 private const val VIDEO_BITS_PER_SECOND = 2_000_000
 
-/** Takes a photo with a tap and a short video while the button is held. Both are square, like a note. */
+/** Takes a photo with a tap and a short silent video while the button is held. Both are square, like a note. */
 @Composable
 fun CameraScreen(onPhoto: (File) -> Unit, onVideo: (File) -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
     var allowed by remember { mutableStateOf(context.has(CAMERA)) }
-    val ask = rememberLauncherForActivityResult(RequestMultiplePermissions()) { allowed = context.has(CAMERA) }
-    LaunchedEffect(Unit) { if (!allowed || !context.has(RECORD_AUDIO)) ask.launch(arrayOf(CAMERA, RECORD_AUDIO)) }
+    val ask = rememberLauncherForActivityResult(RequestPermission()) { allowed = it }
+    LaunchedEffect(Unit) { if (!allowed) ask.launch(CAMERA) }
     // The person may come back from the settings.
     LifecycleResumeEffect(Unit) {
         allowed = context.has(CAMERA)
@@ -300,17 +298,14 @@ private class CameraSession(private val context: Context, private val onPhoto: (
         )
     }
 
-    @SuppressLint("MissingPermission")
     fun startVideo() {
         if (camera == null || takingPhoto || recording) return
         val file = File(folder, "video.mp4")
         val options = FileOutputOptions.Builder(file).setDurationLimitMillis(MAX_VIDEO_MS).build()
-        val pending = videos.output.prepareRecording(context, options)
-        if (context.has(RECORD_AUDIO)) pending.withAudioEnabled()
         recording = true
         progress = 0f
         if (flash && hasFlash) camera?.cameraControl?.enableTorch(true)
-        active = pending.start(context.mainExecutor) { event ->
+        active = videos.output.prepareRecording(context, options).start(context.mainExecutor) { event ->
             progress = event.recordingStats.recordedDurationNanos / 1_000_000f / MAX_VIDEO_MS
             if (event is VideoRecordEvent.Finalize) finish(event, file)
         }
