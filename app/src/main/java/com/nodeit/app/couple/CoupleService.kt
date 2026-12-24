@@ -48,6 +48,9 @@ interface CoupleService {
     suspend fun couple(): Couple?
     suspend fun createInvite(): String
     suspend fun join(code: String)
+
+    /** Ends the pairing for both people. */
+    suspend fun unpair()
     suspend fun setName(name: String)
     suspend fun setPartnerLabel(label: String?)
     suspend fun setSince(since: LocalDate?)

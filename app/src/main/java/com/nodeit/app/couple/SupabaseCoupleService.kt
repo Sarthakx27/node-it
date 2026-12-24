@@ -137,6 +137,10 @@ class SupabaseCoupleService : CoupleService {
         pairing { supabase.postgrest.rpc("join_couple", buildJsonObject { put("invite_code", code) }) }
     }
 
+    override suspend fun unpair() {
+        supabase.postgrest.rpc("unpair")
+    }
+
     override suspend fun notes(coupleId: String, offset: Int, count: Int) =
         supabase.from("notes").select {
             filter { eq("couple_id", coupleId) }

@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -22,6 +23,7 @@ import com.nodeit.app.ui.EditorViewModel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -83,6 +85,7 @@ class PairAndSendTest {
         tap("Feed")
         waitForText("New")
         waitForText("Throwbacks")
+        waitForText("1 day streak")
         app.service.texts += RemoteText("hello", "partner", Instant.now().plusSeconds(90), "I miss you!")
         runBlocking { app.sync.run() }
         waitForText("I miss you!")
@@ -106,6 +109,22 @@ class PairAndSendTest {
         takeScreenshot("10-draw-back")
         tap("Send")
         screen.waitUntil(10_000) { app.history.list().size == 4 }
+
+        val notesBefore = app.history.list().size
+        tap("Us")
+        screen.onNode(hasText("Unpair") and hasClickAction()).performScrollTo()
+        takeScreenshot("11-unpair-button")
+        tap("Unpair")
+        tap("Stay paired")
+        assertNotNull(app.service.pairedWith)
+        tap("Unpair")
+        tap("Yes, unpair")
+        waitForText("Pair with your partner")
+        assertNull(app.service.pairedWith)
+        assertEquals(notesBefore, app.history.list().size)
+        tap("Feed")
+        screen.onAllNodesWithContentDescription("Note from", substring = true)[0].performClick()
+        screen.waitUntil(10_000) { screen.onAllNodesWithText("Earlier partner").fetchSemanticsNodes().isNotEmpty() }
     }
 
     private fun tap(text: String) {

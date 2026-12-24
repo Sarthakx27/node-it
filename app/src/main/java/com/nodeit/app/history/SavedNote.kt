@@ -15,6 +15,8 @@ sealed interface FeedItem {
     val id: String
     val createdAt: Instant
     val fromPartner: Boolean
+    /** Null for a note that was only saved on this phone. */
+    val coupleId: String?
     val day: LocalDate get() = createdAt.atZone(ZoneId.systemDefault()).toLocalDate()
 }
 
@@ -24,6 +26,7 @@ data class SavedText(
     override val fromPartner: Boolean,
     val body: String,
     val sent: Boolean,
+    override val coupleId: String? = null,
 ) : FeedItem
 
 data class SavedNote(
@@ -39,6 +42,7 @@ data class SavedNote(
     val video: File? = null,
     /** What was drawn on the video, on a see-through background. */
     val overlay: File? = null,
+    override val coupleId: String? = null,
 ) : FeedItem {
     val isNew get() = fromPartner && delivery != Delivery.OPENED
 }

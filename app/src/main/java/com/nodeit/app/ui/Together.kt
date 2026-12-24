@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -13,6 +14,7 @@ import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -29,9 +31,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import com.nodeit.app.R
 import com.nodeit.app.couple.Couple
 import com.nodeit.app.couple.MAX_NAME_LENGTH
+import com.nodeit.app.history.Streak
 import com.nodeit.app.history.timeTogether
 import kotlinx.coroutines.delay
 import java.io.File
@@ -90,6 +95,55 @@ private fun Counter(since: LocalDate) {
         Text("or ${number.format(ChronoUnit.MINUTES.between(start, now))} minutes", color = MaterialTheme.colorScheme.onSurfaceVariant, style = small)
         Text("or ${number.format(ChronoUnit.SECONDS.between(start, now))} seconds", color = MaterialTheme.colorScheme.onSurfaceVariant, style = small)
     }
+}
+
+@Composable
+fun StreakCard(streak: Streak, partnerName: String) {
+    val colors = MaterialTheme.colorScheme
+    val active = streak.days > 0 && !streak.paused
+    val title = when (streak.days) {
+        0 -> "Start your streak"
+        1 -> "1 day streak"
+        else -> "${streak.days} day streak"
+    }
+    val hint = when {
+        streak.mineToday && streak.partnerToday -> "You both shared something today."
+        streak.mineToday -> "You shared today. Now it's $partnerName's turn."
+        streak.partnerToday -> "$partnerName shared today. Now it's your turn."
+        streak.paused -> "Paused. It carries on when you both share something."
+        else -> "Today counts when you both share something."
+    }
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp)) {
+        Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Icon(painterResource(R.drawable.ic_heart), null, Modifier.size(36.dp), tint = if (active) colors.secondary else colors.outlineVariant)
+            Column {
+                Text(title, style = MaterialTheme.typography.titleLarge)
+                Text(hint, color = colors.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+fun UnpairDialog(partnerName: String, onUnpair: () -> Unit, onClose: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Unpair from $partnerName?") },
+        text = {
+            Text(
+                "This ends the pairing for both of you. You can't send each other anything until you pair again with a new code.\n\n" +
+                    "Everything already on your phones stays there. Anything not delivered yet won't arrive. " +
+                    "Your streak and the date you got together start over.",
+            )
+        },
+        confirmButton = {
+            TextButton({
+                onUnpair()
+                onClose()
+            }) { Text("Yes, unpair", color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(onClose) { Text("Stay paired") } },
+    )
 }
 
 @Composable

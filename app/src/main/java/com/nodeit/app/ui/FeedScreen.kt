@@ -82,6 +82,7 @@ import com.nodeit.app.history.SavedNote
 import com.nodeit.app.history.SavedText
 import com.nodeit.app.history.Throwback
 import com.nodeit.app.history.calendarDays
+import com.nodeit.app.history.streak
 import com.nodeit.app.history.throwbacks
 import kotlinx.coroutines.launch
 import java.io.File
@@ -159,7 +160,12 @@ fun FeedScreen(
                 if (view == FeedView.ALL) {
                     if (hasThrowbacks) fullWidth("throwbacks") { Throwbacks(old) { feed.openNoteId = it.id } }
                     if (couple != null) {
-                        fullWidth("together") { TogetherCard(couple, people.partnerPicture) { editingDetails = true } }
+                        fullWidth("together") {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TogetherCard(couple, people.partnerPicture) { editingDetails = true }
+                                StreakCard(streak(feed.shared, couple.id, LocalDate.now()), couple.partnerName)
+                            }
+                        }
                     }
                 }
                 fullWidth("views") {
@@ -443,6 +449,8 @@ private fun Timeline(
         return
     }
     val partnerName = people.couple?.partnerName ?: "Your partner"
+    // Notes also stay from someone this person has unpaired from.
+    fun senderName(item: FeedItem) = if (item.coupleId == people.couple?.id) partnerName else "Earlier partner"
     val first = remember { notes.indexOfFirst { it.id == firstNoteId }.coerceAtLeast(0) }
     val pager = rememberPagerState(initialPage = first) { notes.size }
     val list = rememberLazyListState(items.indexOfFirst { it.id == notes[first].id }.coerceAtLeast(0))
@@ -462,7 +470,7 @@ private fun Timeline(
         Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             ViewerIcon(R.drawable.ic_close, "Close", onClick = onClose)
             Column(Modifier.weight(1f)) {
-                Text(if (note.fromPartner) "From $partnerName" else "From you", style = MaterialTheme.typography.titleLarge)
+                Text(if (note.fromPartner) "From ${senderName(note)}" else "From you", style = MaterialTheme.typography.titleLarge)
                 Text(note.formattedTime(), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
             if (note.favourite) {
@@ -489,8 +497,8 @@ private fun Timeline(
         LazyColumn(Modifier.weight(1f), list, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
             itemsIndexed(items, key = { _, it -> it.id }) { index, it ->
                 TimelineRow(
-                    it, partnerName, people.couple?.myName ?: "You", selected = it.id == note.id,
-                    picture = if (it.fromPartner) people.partnerPicture else people.myPicture,
+                    it, senderName(it), people.couple?.myName ?: "You", selected = it.id == note.id,
+                    picture = if (!it.fromPartner) people.myPicture else people.partnerPicture.takeIf { _ -> it.coupleId == people.couple?.id },
                     isFirst = index == 0, isLast = index == items.lastIndex,
                 ) { scope.launch { pager.animateScrollToPage(notes.indexOf(it)) } }
             }

@@ -2,6 +2,9 @@ package com.nodeit.app
 
 import com.nodeit.app.history.Delivery
 import com.nodeit.app.history.SavedNote
+import com.nodeit.app.history.Shared
+import com.nodeit.app.history.Streak
+import com.nodeit.app.history.streak
 import com.nodeit.app.history.throwbacks
 import com.nodeit.app.history.timeTogether
 import org.junit.Assert.assertEquals
@@ -40,6 +43,18 @@ class MemoriesTest {
 
     @Test
     fun recentNotesAreNotThrowbacks() = assertTrue(throwbacks(listOf(note("2026-12-20")), today).isEmpty())
+
+    @Test
+    fun streakPausesButNeverGoesDown() {
+        val both = listOf("2026-12-10", "2026-12-11", "2026-12-23").flatMap { listOf(shared(it, true), shared(it, false)) }
+        val onlyMe = shared("2026-12-24", false)
+        assertEquals(Streak(3, paused = false, mineToday = true, partnerToday = false), streak(both + onlyMe, "couple", today))
+        assertEquals(Streak(3, paused = true, mineToday = false, partnerToday = false), streak(both, "couple", today.plusDays(9)))
+        assertEquals(4, streak(both + onlyMe + shared("2026-12-24", true), "couple", today).days)
+        assertEquals(Streak(0, paused = false, mineToday = false, partnerToday = false), streak(both, "new couple", today))
+    }
+
+    private fun shared(day: String, fromPartner: Boolean) = Shared("couple", LocalDate.parse(day), fromPartner)
 
     private fun note(day: String) = SavedNote(
         day, LocalDate.parse(day).atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant(),

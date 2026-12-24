@@ -47,6 +47,9 @@ class FakeCoupleService : CoupleService {
         if (code != "GOODCODE") throw PairingException(PairingProblem.INVALID_CODE)
         pairedWith = Couple("couple", "Asha")
     }
+    override suspend fun unpair() {
+        pairedWith = null
+    }
     override suspend fun setName(name: String) {
         pairedWith = pairedWith?.copy(myName = name)
     }

@@ -86,6 +86,11 @@ class CoupleViewModel(application: Application) : AndroidViewModel(application) 
         load()
     }
 
+    fun unpair() = run("Unpairing didn't work. Check your connection and try again.") {
+        app.service.unpair()
+        load()
+    }
+
     fun saveName(name: String) = run("Your name couldn't be saved. Check your connection and try again.") {
         app.service.setName(name)
         load()

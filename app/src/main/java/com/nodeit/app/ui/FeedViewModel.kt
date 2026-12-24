@@ -14,6 +14,7 @@ import com.nodeit.app.history.Delivery
 import com.nodeit.app.history.HistoryStore
 import com.nodeit.app.history.SavedNote
 import com.nodeit.app.history.SavedText
+import com.nodeit.app.history.Shared
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -30,6 +31,8 @@ class FeedViewModel(application: Application) : AndroidViewModel(application) {
     var notes by mutableStateOf<List<SavedNote>?>(null)
         private set
     var texts by mutableStateOf(emptyList<SavedText>())
+        private set
+    var shared by mutableStateOf(emptySet<Shared>())
         private set
     var message by mutableStateOf<String?>(null)
     var view by mutableStateOf(FeedView.ALL)
@@ -77,7 +80,8 @@ class FeedViewModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun load() {
         try {
-            val (newNotes, newTexts) = withContext(Dispatchers.IO) { history.list() to history.texts() }
+            val (newNotes, newTexts, newShared) = withContext(Dispatchers.IO) { Triple(history.list(), history.texts(), history.shared()) }
+            shared = newShared
             texts = newTexts
             notes = newNotes
         } catch (e: SQLException) {

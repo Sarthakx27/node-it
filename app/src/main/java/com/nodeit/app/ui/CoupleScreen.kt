@@ -117,6 +117,7 @@ private fun Pairing(couple: CoupleViewModel) {
 private fun Paired(pair: Couple, couple: CoupleViewModel) {
     var editingDetails by remember { mutableStateOf(false) }
     var editingName by remember { mutableStateOf(false) }
+    var unpairing by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->
         if (uri != null) couple.setPicture(uri)
     }
@@ -131,6 +132,8 @@ private fun Paired(pair: Couple, couple: CoupleViewModel) {
     if (editingDetails) TogetherDialog(pair, onSave = couple::saveDetails, onClose = { editingDetails = false })
     AddWidget()
     TextButton(couple::signOut, enabled = !couple.busy) { Text("Sign out") }
+    TextButton({ unpairing = true }, enabled = !couple.busy) { Text("Unpair", color = MaterialTheme.colorScheme.error) }
+    if (unpairing) UnpairDialog(pair.partnerName, onUnpair = couple::unpair, onClose = { unpairing = false })
 }
 
 @Composable

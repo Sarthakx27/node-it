@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.update
 import java.io.File
 import java.io.IOException
 import java.time.Instant
+import java.time.ZoneId
 import java.util.UUID
 
 private const val THUMBNAIL_SIZE = 480
@@ -45,7 +46,7 @@ class HistoryStore(private val context: Context) {
 
     private fun query(where: String, vararg values: String): List<SavedNote> {
         val notes = mutableListOf<SavedNote>()
-        val sql = "SELECT id, created_at, favourite, from_partner, delivery FROM notes WHERE $where ORDER BY created_at DESC"
+        val sql = "SELECT id, created_at, favourite, from_partner, delivery, couple_id FROM notes WHERE $where ORDER BY created_at DESC"
         database.readableDatabase.rawQuery(sql, values).use {
             while (it.moveToNext()) {
                 val id = it.getString(0)
@@ -60,6 +61,7 @@ class HistoryStore(private val context: Context) {
                     replay = File(folder, "$id/$REPLAY_FILE").takeIf(File::exists),
                     video = File(folder, "$id/$VIDEO_FILE").takeIf(File::exists),
                     overlay = File(folder, "$id/$OVERLAY_FILE").takeIf(File::exists),
+                    coupleId = it.getString(5),
                 )
             }
         }
@@ -154,13 +156,27 @@ class HistoryStore(private val context: Context) {
         changeCount.update { it + 1 }
     }
 
+    /** Includes deleted notes, so that deleting one never lowers the streak. */
+    fun shared(): Set<Shared> {
+        val shared = mutableSetOf<Shared>()
+        val sql = "SELECT couple_id, created_at, from_partner FROM notes WHERE couple_id IS NOT NULL " +
+            "UNION ALL SELECT couple_id, created_at, from_partner FROM texts"
+        database.readableDatabase.rawQuery(sql, null).use {
+            while (it.moveToNext()) {
+                val day = Instant.ofEpochMilli(it.getLong(1)).atZone(ZoneId.systemDefault()).toLocalDate()
+                shared += Shared(it.getString(0), day, fromPartner = it.getInt(2) == 1)
+            }
+        }
+        return shared
+    }
+
     fun texts() = queryTexts("1 = 1")
 
     fun waitingTexts(coupleId: String) = queryTexts("sent = 0 AND couple_id = ?", coupleId).reversed()
 
     private fun queryTexts(where: String, vararg values: String): List<SavedText> {
         val texts = mutableListOf<SavedText>()
-        val sql = "SELECT id, created_at, from_partner, body, sent FROM texts WHERE $where ORDER BY created_at DESC"
+        val sql = "SELECT id, created_at, from_partner, body, sent, couple_id FROM texts WHERE $where ORDER BY created_at DESC"
         database.readableDatabase.rawQuery(sql, values).use {
             while (it.moveToNext()) {
                 texts += SavedText(
@@ -169,6 +185,7 @@ class HistoryStore(private val context: Context) {
                     fromPartner = it.getInt(2) == 1,
                     body = it.getString(3),
                     sent = it.getInt(4) == 1,
+                    coupleId = it.getString(5),
                 )
             }
         }
