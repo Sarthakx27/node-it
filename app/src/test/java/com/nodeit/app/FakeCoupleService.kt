@@ -6,6 +6,7 @@ import com.nodeit.app.couple.CoupleService
 import com.nodeit.app.couple.PairingException
 import com.nodeit.app.couple.PairingProblem
 import com.nodeit.app.couple.RemoteNote
+import com.nodeit.app.couple.RemoteText
 import com.nodeit.app.update.Updates
 import java.io.File
 import java.io.IOException
@@ -72,6 +73,13 @@ class FakeCoupleService : CoupleService {
         return pictures.getValue(noteId)
     }
     override suspend fun downloadReplay(noteId: String, coupleId: String) = replays[noteId]
+    val texts = mutableListOf<RemoteText>()
+    override suspend fun texts(coupleId: String, offset: Int, count: Int) =
+        texts.sortedByDescending { it.createdAt }.drop(offset).take(count)
+    override suspend fun sendText(id: String, coupleId: String, body: String) {
+        if (texts.none { it.id == id }) texts += RemoteText(id, "me", Instant.now(), body)
+        if (failAfterSend) throw IOException("Connection lost")
+    }
     val registered = mutableListOf<String>()
     override suspend fun registerDevice(pushToken: String) {
         registered += pushToken

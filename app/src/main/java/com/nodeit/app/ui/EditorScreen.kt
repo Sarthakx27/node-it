@@ -6,7 +6,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.annotation.DrawableRes
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -184,7 +183,6 @@ private fun SendRow(editor: EditorViewModel, couple: Couple?) {
     val enabled = editor.ready && !editor.savingNote
     val canSend = enabled && editor.canSaveNote
     val size by animateFloatAsState(if (canSend) 1f else 0.9f, spring(dampingRatio = 0.5f))
-    val ring by animateColorAsState(MaterialTheme.colorScheme.surface.copy(alpha = if (canSend) 0.9f else 0.35f))
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 40.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -199,11 +197,13 @@ private fun SendRow(editor: EditorViewModel, couple: Couple?) {
             },
             enabled = canSend,
             shape = CircleShape,
-            border = BorderStroke(6.dp, ring),
+            border = BorderStroke(6.dp, MaterialTheme.colorScheme.outlineVariant),
             contentPadding = PaddingValues(0.dp),
             colors = ButtonDefaults.buttonColors(
-                disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
-                disabledContentColor = Color.White.copy(alpha = 0.8f),
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.primary,
+                disabledContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.6f),
+                disabledContentColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
             ),
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {

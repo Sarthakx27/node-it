@@ -1,16 +1,21 @@
 package com.nodeit.app
 
+import android.content.Context
 import android.graphics.Bitmap
 import androidx.test.core.app.ApplicationProvider
 import com.nodeit.app.couple.Couple
 import com.nodeit.app.couple.NoteSync
+import com.nodeit.app.couple.RemoteText
 import com.nodeit.app.drawing.NoteDocument
 import com.nodeit.app.drawing.Stroke
 import com.nodeit.app.drawing.StrokePoint
 import com.nodeit.app.drawing.Tool
 import com.nodeit.app.history.Delivery
+import com.nodeit.app.history.HistoryStore
+import com.nodeit.app.history.SavedText
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -133,6 +138,44 @@ class NoteSyncTest {
         server.replays.clear()
         run()
         assertNull(history.list().single().replay)
+    }
+
+    @Test
+    fun textIsSentOnceEvenAfterALostReply() {
+        history.addText(SavedText("t1", Instant.now(), fromPartner = false, "hi", sent = false), "couple")
+        server.failAfterSend = true
+        runFailing()
+        assertFalse(history.texts().single().sent)
+        server.failAfterSend = false
+        run()
+        assertEquals(listOf("hi"), server.texts.map { it.body })
+        assertTrue(history.texts().single().sent)
+    }
+
+    @Test
+    fun allMissedTextsArriveOnce() {
+        for (i in 1..5) server.texts += RemoteText("t$i", "partner", Instant.ofEpochSecond(i.toLong()), "text $i")
+        history.addText(SavedText("mine", Instant.ofEpochSecond(9), fromPartner = false, "mine", sent = false), "couple")
+        run()
+        run()
+        assertEquals(listOf("mine") + (5 downTo 1).map { "text $it" }, history.texts().map { it.body })
+        assertEquals(5, history.texts().count { it.fromPartner })
+    }
+
+    @Test
+    fun notesFromTheOlderAppSurviveTheUpdate() {
+        app.deleteDatabase("history.db")
+        val old = app.openOrCreateDatabase("history.db", Context.MODE_PRIVATE, null)
+        old.execSQL(
+            "CREATE TABLE notes (id TEXT PRIMARY KEY, created_at INTEGER NOT NULL, favourite INTEGER NOT NULL, " +
+                "couple_id TEXT, from_partner INTEGER NOT NULL, delivery TEXT NOT NULL, deleted INTEGER NOT NULL DEFAULT 0)",
+        )
+        old.execSQL("INSERT INTO notes VALUES ('n1', 1, 1, 'couple', 1, 'OPENED', 0)")
+        old.version = 1
+        old.close()
+        val updated = HistoryStore(app)
+        assertEquals(listOf("n1"), updated.list().map { it.id })
+        assertTrue(updated.texts().isEmpty())
     }
 
     @Test

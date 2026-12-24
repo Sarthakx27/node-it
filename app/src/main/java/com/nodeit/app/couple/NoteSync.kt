@@ -15,6 +15,7 @@ import androidx.work.WorkerParameters
 import com.nodeit.app.NodeItApp
 import com.nodeit.app.history.Delivery
 import com.nodeit.app.history.HistoryStore
+import com.nodeit.app.history.SavedText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -45,6 +46,9 @@ class NoteSync(
             val shownId = showOnWidget()
             newest.firstOrNull { it.id == shownId && !it.onWidget }?.let { service.markOnWidget(it.id) }
             register(me)
+            // Last, so that a problem with texts never holds up the notes.
+            sendWaitingTexts(couple.id)
+            fetchTexts(couple.id, me)
         }
     }
 
@@ -65,6 +69,29 @@ class NoteSync(
         history.waiting(coupleId).forEach {
             service.send(it.id, coupleId, it.picture, it.replay)
             history.setDelivery(it.id, Delivery.SENT)
+        }
+    }
+
+    private suspend fun sendWaitingTexts(coupleId: String) {
+        history.waitingTexts(coupleId).forEach {
+            service.sendText(it.id, coupleId, it.body)
+            history.markTextSent(it.id)
+        }
+    }
+
+    private suspend fun fetchTexts(coupleId: String, me: String) {
+        val missing = mutableListOf<RemoteText>()
+        var offset = 0
+        do {
+            val page = service.texts(coupleId, offset, pageSize)
+            val known = history.knownTexts(page.map { it.id })
+            missing += page.filter { it.id !in known }
+            offset += page.size
+        } while (page.size == pageSize && page.any { it.id !in known })
+
+        // Oldest first, for the same reason as with notes.
+        missing.asReversed().forEach {
+            history.addText(SavedText(it.id, it.createdAt, fromPartner = it.senderId != me, it.body, sent = true), coupleId)
         }
     }
 

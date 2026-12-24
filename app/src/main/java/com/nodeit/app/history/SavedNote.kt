@@ -10,19 +10,34 @@ import java.time.ZoneId
 /** LOCAL notes are never sent. For notes from the partner, only OPENED matters. */
 enum class Delivery { LOCAL, WAITING, SENT, ON_WIDGET, OPENED }
 
+/** Anything that has a place on the thread between two people. */
+sealed interface FeedItem {
+    val id: String
+    val createdAt: Instant
+    val fromPartner: Boolean
+    val day: LocalDate get() = createdAt.atZone(ZoneId.systemDefault()).toLocalDate()
+}
+
+data class SavedText(
+    override val id: String,
+    override val createdAt: Instant,
+    override val fromPartner: Boolean,
+    val body: String,
+    val sent: Boolean,
+) : FeedItem
+
 data class SavedNote(
-    val id: String,
-    val createdAt: Instant,
+    override val id: String,
+    override val createdAt: Instant,
     val favourite: Boolean,
-    val fromPartner: Boolean,
+    override val fromPartner: Boolean,
     val delivery: Delivery,
     val picture: File,
     val thumbnail: File,
     /** How the note was drawn, if the sender included that. */
     val replay: File? = null,
-) {
+) : FeedItem {
     val isNew get() = fromPartner && delivery != Delivery.OPENED
-    val day: LocalDate get() = createdAt.atZone(ZoneId.systemDefault()).toLocalDate()
 }
 
 /** Days of the month in calendar order, starting with a null for each blank cell before the 1st. */

@@ -159,14 +159,39 @@ class SupabaseCoupleService : CoupleService {
         } catch (e: RestException) {
             if (!noteExists(noteId)) throw e
         }
+        wakePartner()
+    }
+
+    private suspend fun wakePartner() {
         try {
             supabase.functions.invoke("notify-partner")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            // The note is safely sent, and the partner's phone also checks for notes by itself.
+            // It is safely sent, and the partner's phone also checks by itself.
             Log.w("SupabaseCoupleService", "Waking the partner's phone failed", e)
         }
+    }
+
+    override suspend fun texts(coupleId: String, offset: Int, count: Int) =
+        supabase.from("messages").select {
+            filter { eq("couple_id", coupleId) }
+            order("created_at", Order.DESCENDING)
+            order("id", Order.DESCENDING)
+            range(offset.toLong(), offset + count - 1L)
+        }.decodeList<TextRow>().map {
+            RemoteText(it.id, it.senderId, OffsetDateTime.parse(it.createdAt).toInstant(), it.body)
+        }
+
+    override suspend fun sendText(id: String, coupleId: String, body: String) {
+        try {
+            supabase.from("messages").insert(NewText(id, coupleId, requireUserId(), body))
+        } catch (e: RestException) {
+            // An earlier try may have got this far before the connection dropped.
+            val sent = supabase.from("messages").select { filter { eq("id", id) } }.decodeList<TextRow>().isNotEmpty()
+            if (!sent) throw e
+        }
+        wakePartner()
     }
 
     private suspend fun upload(bucket: String, path: String, file: File, type: ContentType) {
@@ -248,6 +273,22 @@ class SupabaseCoupleService : CoupleService {
         @SerialName("couple_id") val coupleId: String,
         @SerialName("sender_id") val senderId: String,
         @SerialName("has_replay") val hasReplay: Boolean,
+    )
+
+    @Serializable
+    private data class NewText(
+        val id: String,
+        @SerialName("couple_id") val coupleId: String,
+        @SerialName("sender_id") val senderId: String,
+        val body: String,
+    )
+
+    @Serializable
+    private data class TextRow(
+        val id: String,
+        @SerialName("sender_id") val senderId: String,
+        @SerialName("created_at") val createdAt: String,
+        val body: String,
     )
 
     @Serializable

@@ -8,9 +8,11 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +42,7 @@ private enum class Tab(val label: String, val icon: Int) {
     COUPLE("Us", R.drawable.ic_couple),
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MainScreen(editor: EditorViewModel, feed: FeedViewModel, couple: CoupleViewModel, update: UpdateViewModel) {
     var tab by rememberSaveable { mutableStateOf(Tab.DRAW) }
@@ -73,7 +76,7 @@ fun MainScreen(editor: EditorViewModel, feed: FeedViewModel, couple: CoupleViewM
                 Tab.COUPLE -> CoupleScreen(couple)
             }
         }
-        if (!editor.movingPhoto) {
+        if (!editor.movingPhoto && !WindowInsets.isImeVisible) {
             NavigationBar(
                 Modifier.height(64.dp),
                 containerColor = Color.Transparent,

@@ -9,12 +9,16 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.nodeit.app.NodeItApp
+import com.nodeit.app.couple.Couple
 import com.nodeit.app.history.Delivery
 import com.nodeit.app.history.HistoryStore
 import com.nodeit.app.history.SavedNote
+import com.nodeit.app.history.SavedText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.util.UUID
 
 enum class FeedView(val label: String) { ALL("All"), FAVOURITES("Favourites"), CALENDAR("Calendar") }
 
@@ -24,6 +28,8 @@ class FeedViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Null until the first load finishes. */
     var notes by mutableStateOf<List<SavedNote>?>(null)
+        private set
+    var texts by mutableStateOf(emptyList<SavedText>())
         private set
     var message by mutableStateOf<String?>(null)
     var view by mutableStateOf(FeedView.ALL)
@@ -47,6 +53,11 @@ class FeedViewModel(application: Application) : AndroidViewModel(application) {
         app.requestSync()
     }
 
+    fun sendText(body: String, couple: Couple) = change("Your message couldn't be saved.") {
+        it.addText(SavedText(UUID.randomUUID().toString(), Instant.now(), fromPartner = false, body, sent = false), couple.id)
+        app.requestSync()
+    }
+
     fun toggleFavourite(note: SavedNote) =
         change("That change couldn't be saved.") { it.setFavourite(note.id, !note.favourite) }
 
@@ -57,7 +68,9 @@ class FeedViewModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun load() {
         try {
-            notes = withContext(Dispatchers.IO) { history.list() }
+            val (newNotes, newTexts) = withContext(Dispatchers.IO) { history.list() to history.texts() }
+            texts = newTexts
+            notes = newNotes
         } catch (e: SQLException) {
             Log.e("FeedViewModel", "Loading failed", e)
             message = "Your notes couldn't be loaded."

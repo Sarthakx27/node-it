@@ -138,6 +138,54 @@ class HistoryStore(context: Context) {
         changeCount.update { it + 1 }
     }
 
+    fun texts() = queryTexts("1 = 1")
+
+    fun waitingTexts(coupleId: String) = queryTexts("sent = 0 AND couple_id = ?", coupleId).reversed()
+
+    private fun queryTexts(where: String, vararg values: String): List<SavedText> {
+        val texts = mutableListOf<SavedText>()
+        val sql = "SELECT id, created_at, from_partner, body, sent FROM texts WHERE $where ORDER BY created_at DESC"
+        database.readableDatabase.rawQuery(sql, values).use {
+            while (it.moveToNext()) {
+                texts += SavedText(
+                    id = it.getString(0),
+                    createdAt = Instant.ofEpochMilli(it.getLong(1)),
+                    fromPartner = it.getInt(2) == 1,
+                    body = it.getString(3),
+                    sent = it.getInt(4) == 1,
+                )
+            }
+        }
+        return texts
+    }
+
+    fun knownTexts(ids: List<String>): Set<String> {
+        val found = mutableSetOf<String>()
+        val marks = ids.joinToString { "?" }
+        database.readableDatabase.rawQuery("SELECT id FROM texts WHERE id IN ($marks)", ids.toTypedArray()).use {
+            while (it.moveToNext()) found += it.getString(0)
+        }
+        return found
+    }
+
+    fun addText(text: SavedText, coupleId: String) {
+        val row = ContentValues().apply {
+            put("id", text.id)
+            put("created_at", text.createdAt.toEpochMilli())
+            put("couple_id", coupleId)
+            put("from_partner", if (text.fromPartner) 1 else 0)
+            put("body", text.body)
+            put("sent", if (text.sent) 1 else 0)
+        }
+        database.writableDatabase.insertOrThrow("texts", null, row)
+        changeCount.update { it + 1 }
+    }
+
+    fun markTextSent(id: String) {
+        database.writableDatabase.update("texts", ContentValues().apply { put("sent", 1) }, "id = ?", arrayOf(id))
+        changeCount.update { it + 1 }
+    }
+
     private fun drawPicture(document: NoteDocument, photo: Bitmap?): Bitmap {
         val size = PAGE_SIZE.toInt()
         val picture = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
@@ -155,14 +203,20 @@ class HistoryStore(context: Context) {
         if (!written) throw IOException("Could not write $file")
     }
 
-    private class Database(context: Context) : SQLiteOpenHelper(context, "history.db", null, 1) {
+    private class Database(context: Context) : SQLiteOpenHelper(context, "history.db", null, 2) {
         override fun onCreate(db: SQLiteDatabase) {
             db.execSQL(
                 "CREATE TABLE notes (id TEXT PRIMARY KEY, created_at INTEGER NOT NULL, favourite INTEGER NOT NULL, " +
                     "couple_id TEXT, from_partner INTEGER NOT NULL, delivery TEXT NOT NULL, deleted INTEGER NOT NULL DEFAULT 0)",
             )
+            createTexts(db)
         }
 
-        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = createTexts(db)
+
+        private fun createTexts(db: SQLiteDatabase) = db.execSQL(
+            "CREATE TABLE texts (id TEXT PRIMARY KEY, created_at INTEGER NOT NULL, couple_id TEXT NOT NULL, " +
+                "from_partner INTEGER NOT NULL, body TEXT NOT NULL, sent INTEGER NOT NULL)",
+        )
     }
 }

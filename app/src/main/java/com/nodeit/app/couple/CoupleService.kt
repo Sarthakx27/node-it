@@ -25,7 +25,10 @@ data class RemoteNote(
     val hasReplay: Boolean = false,
 )
 
+data class RemoteText(val id: String, val senderId: String, val createdAt: Instant, val body: String)
+
 const val MAX_NAME_LENGTH = 40
+const val MAX_TEXT_LENGTH = 500
 
 enum class PairingProblem { INVALID_CODE, OWN_CODE, ALREADY_PAIRED }
 
@@ -54,6 +57,12 @@ interface CoupleService {
     suspend fun send(noteId: String, coupleId: String, picture: File, replay: File?)
     suspend fun download(noteId: String, coupleId: String): ByteArray
     suspend fun downloadReplay(noteId: String, coupleId: String): ByteArray?
+
+    /** Newest first. */
+    suspend fun texts(coupleId: String, offset: Int, count: Int): List<RemoteText>
+
+    /** Safe to repeat for the same text. */
+    suspend fun sendText(id: String, coupleId: String, body: String)
     suspend fun markOnWidget(noteId: String)
     suspend fun markOpened(noteId: String)
 

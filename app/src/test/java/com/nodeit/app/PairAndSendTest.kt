@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.ViewModelProvider
+import com.nodeit.app.couple.RemoteText
 import com.nodeit.app.history.Delivery
 import com.nodeit.app.ui.CoupleViewModel
 import com.nodeit.app.ui.EditorViewModel
@@ -82,6 +83,14 @@ class PairAndSendTest {
         tap("Feed")
         waitForText("New")
         waitForText("Throwbacks")
+        app.service.texts += RemoteText("hello", "partner", Instant.now().plusSeconds(90), "I miss you!")
+        runBlocking { app.sync.run() }
+        waitForText("I miss you!")
+        screen.onNode(hasSetTextAction()).performTextInput("Miss you too, call you tonight?")
+        screen.onNodeWithContentDescription("Send message").performClick()
+        waitForText("Miss you too, call you tonight?")
+        runBlocking { app.sync.run() }
+        assertEquals(listOf("I miss you!", "Miss you too, call you tonight?"), app.service.texts.map { it.body })
         takeScreenshot("8-new-note")
         screen.onAllNodesWithContentDescription("Note from", substring = true)[0].performClick()
         waitForText("From Asha")
