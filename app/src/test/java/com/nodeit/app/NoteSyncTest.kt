@@ -35,7 +35,8 @@ class NoteSyncTest {
     private val app = ApplicationProvider.getApplicationContext<TestNodeItApp>()
     private val history = app.history
     private val server = app.service
-    private val sync = NoteSync(history, server, showOnWidget = { shownOnWidget }, pushToken = { "push-token" }, pageSize = 2)
+    private val sync = NoteSync(history, server, showOnWidget = { shownOnWidget }, pushToken = { "push-token" }, announce = { announced += it.text ?: it.id }, pageSize = 2)
+    private val announced = mutableListOf<String>()
     private var shownOnWidget: String? = null
     private val picture = ByteArrayOutputStream().also {
         Bitmap.createBitmap(1080, 1080, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.WEBP, 90, it)
@@ -176,6 +177,21 @@ class NoteSyncTest {
         val updated = HistoryStore(app)
         assertEquals(listOf("n1"), updated.list().map { it.id })
         assertTrue(updated.texts().isEmpty())
+    }
+
+    @Test
+    fun onlyFreshNewsFromThePartnerIsAnnouncedOnce() {
+        val now = Instant.now()
+        server.partnerSends("old", picture, now.minusSeconds(200_000))
+        server.partnerSends("seen", picture, now.minusSeconds(9))
+        server.change("seen") { it.copy(opened = true) }
+        server.partnerSends("new", picture, now)
+        server.texts += RemoteText("t1", "partner", now.minusSeconds(200_000), "old text")
+        server.texts += RemoteText("t2", "me", now, "my text")
+        server.texts += RemoteText("t3", "partner", now, "hi")
+        run()
+        run()
+        assertEquals(listOf("new", "hi"), announced)
     }
 
     @Test

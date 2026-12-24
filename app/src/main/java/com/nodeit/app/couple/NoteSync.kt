@@ -21,9 +21,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.time.Duration
+import java.time.Instant
 import java.util.concurrent.TimeUnit
 
 private const val MAX_TRIES = 10
+
+// After a reinstall the whole history arrives again, and that is not news.
+private val NEWS_AGE = Duration.ofDays(1)
+
+/** Something new from the partner: either a text, or a drawing with its picture. */
+class Arrival(val id: String, val partnerName: String, val text: String? = null, val picture: ByteArray? = null)
 
 /** Sends waiting notes and fetches new ones. Safe to stop and repeat at any point. */
 class NoteSync(
@@ -32,6 +40,7 @@ class NoteSync(
     /** Returns the id of the note now on the home screen, if there is one. */
     private val showOnWidget: () -> String?,
     private val pushToken: () -> String?,
+    private val announce: (Arrival) -> Unit,
     private val pageSize: Int = 200,
 ) {
     private val lock = Mutex()
@@ -42,13 +51,13 @@ class NoteSync(
             val me = service.userId() ?: return@withLock
             val couple = service.couple() ?: return@withLock
             sendWaiting(couple.id)
-            val newest = fetch(couple.id, me)
+            val newest = fetch(couple, me)
             val shownId = showOnWidget()
             newest.firstOrNull { it.id == shownId && !it.onWidget }?.let { service.markOnWidget(it.id) }
             register(me)
             // Last, so that a problem with texts never holds up the notes.
             sendWaitingTexts(couple.id)
-            fetchTexts(couple.id, me)
+            fetchTexts(couple, me)
         }
     }
 
@@ -79,11 +88,11 @@ class NoteSync(
         }
     }
 
-    private suspend fun fetchTexts(coupleId: String, me: String) {
+    private suspend fun fetchTexts(couple: Couple, me: String) {
         val missing = mutableListOf<RemoteText>()
         var offset = 0
         do {
-            val page = service.texts(coupleId, offset, pageSize)
+            val page = service.texts(couple.id, offset, pageSize)
             val known = history.knownTexts(page.map { it.id })
             missing += page.filter { it.id !in known }
             offset += page.size
@@ -91,17 +100,21 @@ class NoteSync(
 
         // Oldest first, for the same reason as with notes.
         missing.asReversed().forEach {
-            history.addText(SavedText(it.id, it.createdAt, fromPartner = it.senderId != me, it.body, sent = true), coupleId)
+            val fromPartner = it.senderId != me
+            history.addText(SavedText(it.id, it.createdAt, fromPartner, it.body, sent = true), couple.id)
+            if (fromPartner && isNews(it.createdAt)) announce(Arrival(it.id, couple.partnerName, text = it.body))
         }
     }
 
+    private fun isNews(createdAt: Instant) = createdAt > Instant.now() - NEWS_AGE
+
     /** Returns the newest notes. */
-    private suspend fun fetch(coupleId: String, me: String): List<RemoteNote> {
+    private suspend fun fetch(couple: Couple, me: String): List<RemoteNote> {
         val missing = mutableListOf<RemoteNote>()
         var newest = emptyList<RemoteNote>()
         var offset = 0
         do {
-            val page = service.notes(coupleId, offset, pageSize)
+            val page = service.notes(couple.id, offset, pageSize)
             val known = history.deliveries(page.map { it.id })
             page.forEach { remote ->
                 val delivery = known[remote.id]
@@ -113,9 +126,11 @@ class NoteSync(
 
         // Oldest first: if this stops halfway, the gap is at the new end, where the next run looks first.
         missing.asReversed().forEach {
-            val picture = service.download(it.id, coupleId)
-            val replay = if (it.hasReplay) service.downloadReplay(it.id, coupleId) else null
-            history.receive(it.id, it.createdAt, coupleId, fromPartner = it.senderId != me, it.delivery(), picture, replay)
+            val picture = service.download(it.id, couple.id)
+            val replay = if (it.hasReplay) service.downloadReplay(it.id, couple.id) else null
+            val fromPartner = it.senderId != me
+            history.receive(it.id, it.createdAt, couple.id, fromPartner, it.delivery(), picture, replay)
+            if (fromPartner && !it.opened && isNews(it.createdAt)) announce(Arrival(it.id, couple.partnerName, picture = picture))
         }
         return newest
     }

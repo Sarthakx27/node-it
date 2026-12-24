@@ -41,6 +41,15 @@ class FeedViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Set when something outside the feed asks to see it. */
+    var requested by mutableStateOf(false)
+
+    fun showNewest() {
+        view = FeedView.ALL
+        openNoteId = null
+        requested = true
+    }
+
     fun openFromWidget(noteId: String) {
         view = FeedView.ALL
         openNoteId = noteId

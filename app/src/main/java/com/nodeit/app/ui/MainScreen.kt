@@ -1,6 +1,10 @@
 package com.nodeit.app.ui
 
+import android.Manifest
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -47,6 +51,16 @@ private enum class Tab(val label: String, val icon: Int) {
 fun MainScreen(editor: EditorViewModel, feed: FeedViewModel, couple: CoupleViewModel, update: UpdateViewModel) {
     var tab by rememberSaveable { mutableStateOf(Tab.DRAW) }
     LaunchedEffect(feed.openNoteId) { if (feed.openNoteId != null) tab = Tab.FEED }
+    LaunchedEffect(feed.requested) {
+        if (feed.requested) tab = Tab.FEED
+        feed.requested = false
+    }
+    val askForNotifications = rememberLauncherForActivityResult(RequestPermission()) {}
+    val paired = couple.couple != null
+    LaunchedEffect(paired) {
+        // Android itself stops asking after the second no.
+        if (paired && Build.VERSION.SDK_INT >= 33) askForNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
     BackHandler(enabled = tab != Tab.DRAW) { tab = Tab.DRAW }
 
     // Kept while other tabs are open, because building the page again is slow.

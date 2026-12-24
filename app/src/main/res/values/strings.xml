@@ -3,4 +3,6 @@
     <string name="widget_description">Your partner\'s newest note</string>
     <string name="widget_picture">Newest note from your partner</string>
     <string name="widget_empty">Your partner\'s notes will show up here</string>
+    <string name="notification_channel">Drawings and messages</string>
+    <string name="notification_drawing">Sent you a drawing</string>
 </resources>

@@ -41,20 +41,26 @@ class MainActivity : ComponentActivity() {
 
     private fun openNoteFrom(intent: Intent) {
         intent.getStringExtra(OPEN_NOTE)?.let(feed::openFromWidget)
+        if (intent.getBooleanExtra(OPEN_FEED, false)) feed.showNewest()
     }
 
     override fun onStart() {
         super.onStart()
-        (application as NodeItApp).requestSync()
+        val app = application as NodeItApp
+        app.onScreen = true
+        app.notifications.clear()
+        app.requestSync()
         update.check()
     }
 
     override fun onStop() {
         super.onStop()
+        (application as NodeItApp).onScreen = false
         editor.saveNow()
     }
 
     companion object {
         const val OPEN_NOTE = "open_note"
+        const val OPEN_FEED = "open_feed"
     }
 }
