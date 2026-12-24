@@ -1,0 +1,76 @@
+package com.nodeit.app
+
+import android.app.Activity
+import com.nodeit.app.couple.Couple
+import com.nodeit.app.couple.CoupleService
+import com.nodeit.app.couple.PairingException
+import com.nodeit.app.couple.PairingProblem
+import com.nodeit.app.couple.RemoteNote
+import com.nodeit.app.update.Updates
+import java.io.File
+import java.io.IOException
+import java.time.Instant
+
+class FakeCoupleService : CoupleService {
+    var signedIn = false
+    var pairedWith: Couple? = null
+    var failingDownload: String? = null
+    var failAfterSend = false
+    val stored = mutableListOf<RemoteNote>()
+    val pictures = mutableMapOf<String, ByteArray>()
+    val downloads = mutableListOf<String>()
+
+    fun partnerSends(id: String, picture: ByteArray, createdAt: Instant) {
+        stored += RemoteNote(id, "partner", createdAt, onWidget = false, opened = false)
+        pictures[id] = picture
+    }
+
+    fun change(id: String, change: (RemoteNote) -> RemoteNote) = stored.replaceAll { if (it.id == id) change(it) else it }
+
+    override suspend fun userId() = if (signedIn) "me" else null
+    override suspend fun signIn(activity: Activity): Boolean {
+        signedIn = true
+        return true
+    }
+    override suspend fun signOut() {
+        signedIn = false
+    }
+    override suspend fun couple() = pairedWith
+    override suspend fun createInvite() = "AB12CD34"
+    override suspend fun join(code: String) {
+        if (code != "GOODCODE") throw PairingException(PairingProblem.INVALID_CODE)
+        pairedWith = Couple("couple", "Asha")
+    }
+    override suspend fun notes(coupleId: String, offset: Int, count: Int) =
+        stored.sortedByDescending { it.createdAt }.drop(offset).take(count)
+
+    override suspend fun send(noteId: String, coupleId: String, picture: File) {
+        if (stored.none { it.id == noteId }) {
+            pictures[noteId] = picture.readBytes()
+            stored += RemoteNote(noteId, "me", Instant.now(), onWidget = false, opened = false)
+        }
+        if (failAfterSend) throw IOException("Connection lost")
+    }
+    override suspend fun download(noteId: String, coupleId: String): ByteArray {
+        if (noteId == failingDownload) throw IOException("Connection lost")
+        downloads += noteId
+        return pictures.getValue(noteId)
+    }
+    val registered = mutableListOf<String>()
+    override suspend fun registerDevice(pushToken: String) {
+        registered += pushToken
+    }
+    override suspend fun markOnWidget(noteId: String) = change(noteId) { it.copy(onWidget = true) }
+    override suspend fun markOpened(noteId: String) = change(noteId) { it.copy(opened = true) }
+}
+
+class TestNodeItApp : NodeItApp() {
+    override val service = FakeCoupleService()
+    override val updates by lazy { Updates(this, releasesUrl) }
+    override fun requestSync() = Unit
+    override fun pushToken() = "push-token"
+
+    companion object {
+        var releasesUrl = "http://localhost:1"
+    }
+}

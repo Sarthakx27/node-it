@@ -1,0 +1,185 @@
+package com.nodeit.app.couple
+
+import android.app.Activity
+import android.util.Log
+import androidx.credentials.CredentialManager
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import io.github.jan.supabase.auth.Auth
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.providers.Google
+import io.github.jan.supabase.auth.providers.builtin.IDToken
+import io.github.jan.supabase.createSupabaseClient
+import io.github.jan.supabase.exceptions.RestException
+import io.github.jan.supabase.functions.Functions
+import io.github.jan.supabase.functions.functions
+import io.github.jan.supabase.postgrest.Postgrest
+import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.postgrest.query.Order
+import io.github.jan.supabase.storage.Storage
+import io.github.jan.supabase.storage.storage
+import io.ktor.http.ContentType
+import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.io.File
+import java.security.MessageDigest
+import java.time.OffsetDateTime
+import java.util.UUID
+
+// These are public identifiers. Access is controlled by the database rules in supabase/migrations.
+private const val SUPABASE_URL = "https://voeposfotwohwadveewn.supabase.co"
+private const val SUPABASE_KEY = "sb_publishable_49swsO0vf9EPQGbcCfztxQ_-E8DIb8t"
+private const val GOOGLE_CLIENT_ID = "736104449477-35u9nukbui939sipih7301qe84q3tp9a.apps.googleusercontent.com"
+
+private const val MAX_NAME_LENGTH = 40
+
+class SupabaseCoupleService : CoupleService {
+    private val supabase = createSupabaseClient(SUPABASE_URL, SUPABASE_KEY) {
+        install(Auth)
+        install(Postgrest)
+        install(Storage)
+        install(Functions)
+    }
+    private val pictures get() = supabase.storage.from("notes")
+
+    override suspend fun userId(): String? {
+        supabase.auth.awaitInitialization()
+        return supabase.auth.currentUserOrNull()?.id
+    }
+
+    override suspend fun signIn(activity: Activity): Boolean {
+        val rawNonce = UUID.randomUUID().toString()
+        val hashedNonce = MessageDigest.getInstance("SHA-256").digest(rawNonce.toByteArray())
+            .joinToString("") { "%02x".format(it) }
+        val option = GetSignInWithGoogleOption.Builder(GOOGLE_CLIENT_ID).setNonce(hashedNonce).build()
+        val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
+        val result = try {
+            CredentialManager.create(activity).getCredential(activity, request)
+        } catch (_: GetCredentialCancellationException) {
+            return false
+        }
+        val google = GoogleIdTokenCredential.createFrom(result.credential.data)
+        supabase.auth.signInWith(IDToken) {
+            idToken = google.idToken
+            provider = Google
+            nonce = rawNonce
+        }
+        val name = google.displayName.orEmpty().trim().take(MAX_NAME_LENGTH).ifEmpty { "Me" }
+        supabase.from("profiles").upsert(Profile(requireUserId(), name))
+        return true
+    }
+
+    override suspend fun signOut() = supabase.auth.signOut()
+
+    override suspend fun couple(): Couple? {
+        val coupleId = supabase.postgrest.rpc("my_couple_id").decodeAs<String?>() ?: return null
+        val me = requireUserId()
+        val partner = supabase.from("profiles").select().decodeList<Profile>().firstOrNull { it.id != me }
+        return Couple(coupleId, partner?.displayName ?: "Your partner")
+    }
+
+    override suspend fun createInvite() = pairing {
+        supabase.postgrest.rpc("create_invite").decodeAs<String>()
+    }
+
+    override suspend fun join(code: String) {
+        pairing { supabase.postgrest.rpc("join_couple", buildJsonObject { put("invite_code", code) }) }
+    }
+
+    override suspend fun notes(coupleId: String, offset: Int, count: Int) =
+        supabase.from("notes").select {
+            filter { eq("couple_id", coupleId) }
+            order("created_at", Order.DESCENDING)
+            order("id", Order.DESCENDING)
+            range(offset.toLong(), offset + count - 1L)
+        }.decodeList<NoteRow>().map {
+            RemoteNote(
+                id = it.id,
+                senderId = it.senderId,
+                createdAt = OffsetDateTime.parse(it.createdAt).toInstant(),
+                onWidget = it.onWidgetAt != null,
+                opened = it.openedAt != null,
+            )
+        }
+
+    override suspend fun send(noteId: String, coupleId: String, picture: File) {
+        val path = picturePath(noteId, coupleId)
+        try {
+            pictures.upload(path, picture.readBytes()) {
+                upsert = false
+                contentType = ContentType("image", "webp")
+            }
+        } catch (e: RestException) {
+            // An earlier try may have got this far before the connection dropped.
+            if (!pictures.exists(path)) throw e
+        }
+        try {
+            supabase.from("notes").insert(NewNote(noteId, coupleId, requireUserId()))
+        } catch (e: RestException) {
+            if (!noteExists(noteId)) throw e
+        }
+        try {
+            supabase.functions.invoke("notify-partner")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // The note is safely sent, and the partner's phone also checks for notes by itself.
+            Log.w("SupabaseCoupleService", "Waking the partner's phone failed", e)
+        }
+    }
+
+    private suspend fun noteExists(noteId: String) =
+        supabase.from("notes").select { filter { eq("id", noteId) } }.decodeList<NoteRow>().isNotEmpty()
+
+    override suspend fun download(noteId: String, coupleId: String) =
+        pictures.downloadAuthenticated(picturePath(noteId, coupleId))
+
+    override suspend fun markOnWidget(noteId: String) {
+        supabase.postgrest.rpc("mark_on_widget", buildJsonObject { put("note_id", noteId) })
+    }
+
+    override suspend fun registerDevice(pushToken: String) {
+        supabase.postgrest.rpc("register_device", buildJsonObject { put("token", pushToken) })
+    }
+
+    override suspend fun markOpened(noteId: String) {
+        supabase.postgrest.rpc("mark_opened", buildJsonObject { put("note_id", noteId) })
+    }
+
+    private fun picturePath(noteId: String, coupleId: String) = "$coupleId/$noteId.webp"
+
+    private fun requireUserId() = checkNotNull(supabase.auth.currentUserOrNull()?.id) { "Not signed in" }
+
+    private suspend fun <T> pairing(call: suspend () -> T): T = try {
+        call()
+    } catch (e: RestException) {
+        val problem = PairingProblem.entries.firstOrNull { e.message.orEmpty().contains(it.name, ignoreCase = true) }
+        throw if (problem == null) e else PairingException(problem)
+    }
+
+    @Serializable
+    private data class Profile(val id: String, @SerialName("display_name") val displayName: String)
+
+    @Serializable
+    private data class NewNote(
+        val id: String,
+        @SerialName("couple_id") val coupleId: String,
+        @SerialName("sender_id") val senderId: String,
+    )
+
+    @Serializable
+    private data class NoteRow(
+        val id: String,
+        @SerialName("couple_id") val coupleId: String,
+        @SerialName("sender_id") val senderId: String,
+        @SerialName("created_at") val createdAt: String,
+        @SerialName("on_widget_at") val onWidgetAt: String?,
+        @SerialName("opened_at") val openedAt: String?,
+    )
+}

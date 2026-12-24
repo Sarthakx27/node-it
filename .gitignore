@@ -1,0 +1,13 @@
+.gradle/
+build/
+local.properties
+.idea/
+.kotlin/
+*.apk
+*.jks
+keystore.properties
+*.keystore
+app/google-services.json
+*adminsdk*.json
+supabase/.temp/
+.env

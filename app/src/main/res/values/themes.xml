@@ -1,0 +1,8 @@
+<resources>
+    <color name="blush">#FFE1E6</color>
+    <color name="plum">#3B0D24</color>
+    <color name="tomato">#D92D3F</color>
+    <style name="Theme.NodeIt" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/blush</item>
+    </style>
+</resources>
