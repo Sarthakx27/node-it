@@ -1,9 +1,14 @@
 package com.nodeit.app.ui
 
-import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Image
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,15 +19,25 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -32,22 +47,23 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
@@ -55,9 +71,10 @@ import androidx.compose.ui.unit.dp
 import com.nodeit.app.R
 import com.nodeit.app.history.Delivery
 import com.nodeit.app.history.SavedNote
+import com.nodeit.app.history.Throwback
 import com.nodeit.app.history.calendarDays
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import com.nodeit.app.history.throwbacks
+import kotlinx.coroutines.launch
 import java.io.File
 import java.time.LocalDate
 import java.time.YearMonth
@@ -75,21 +92,25 @@ private val TimeFormat = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIU
 @Composable
 fun FeedScreen(
     feed: FeedViewModel,
-    partnerName: String,
+    people: CoupleViewModel,
     hasUnfinishedDrawing: Boolean,
     onDrawBack: (SavedNote) -> Unit,
 ) {
+    val couple = people.couple
     val view = feed.view
     var month by remember { mutableStateOf(YearMonth.now()) }
     var day by remember { mutableStateOf<LocalDate?>(null) }
     val openNoteId = feed.openNoteId
+    var editingDetails by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
 
-    LaunchedEffect(Unit) { feed.refresh() }
-    LaunchedEffect(feed.message) {
-        val message = feed.message ?: return@LaunchedEffect
-        snackbar.showSnackbar(message)
-        feed.message = null
+    LaunchedEffect(Unit) {
+        feed.refresh()
+        people.refresh()
+    }
+    ShowMessage(feed.message ?: people.message, snackbar) {
+        if (feed.message == it) feed.message = null
+        if (people.message == it) people.message = null
     }
 
     val notes = feed.notes ?: return
@@ -101,10 +122,11 @@ fun FeedScreen(
 
     Box(Modifier.fillMaxSize()) {
         Column {
-            Text("Feed", Modifier.padding(start = 20.dp, top = 12.dp), style = MaterialTheme.typography.headlineLarge)
-            Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FeedView.entries.forEach {
-                    FilterChip(selected = view == it, onClick = { feed.view = it }, label = { Text(it.label) })
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Feed", Modifier.weight(1f), style = MaterialTheme.typography.headlineLarge)
+                if (couple != null) {
+                    Avatar(people.myPicture, "You", MaterialTheme.colorScheme.primary, 40.dp)
+                    Avatar(people.partnerPicture, couple.partnerName, MaterialTheme.colorScheme.secondary, 40.dp, Modifier.offset(x = (-8).dp))
                 }
             }
             LazyVerticalGrid(
@@ -114,6 +136,20 @@ fun FeedScreen(
                 // The thread has to run through the feed without gaps.
                 verticalArrangement = Arrangement.spacedBy(if (view == FeedView.CALENDAR) 8.dp else 0.dp),
             ) {
+                if (view == FeedView.ALL) {
+                    val old = throwbacks(notes, LocalDate.now())
+                    if (old.isNotEmpty()) fullWidth("throwbacks") { Throwbacks(old) { feed.openNoteId = it.id } }
+                    if (couple != null) {
+                        fullWidth("together") { TogetherCard(couple, people.partnerPicture) { editingDetails = true } }
+                    }
+                }
+                fullWidth("views") {
+                    Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FeedView.entries.forEach {
+                            FilterChip(selected = view == it, onClick = { feed.view = it }, label = { Text(it.label) }, shape = CircleShape)
+                        }
+                    }
+                }
                 if (view == FeedView.CALENDAR) {
                     fullWidth("calendar") {
                         MonthCalendar(
@@ -134,9 +170,11 @@ fun FeedScreen(
                 if (shown.isEmpty()) fullWidth("empty") { EmptyMessage(view) }
             }
         }
-        if (openNoteId != null) {
-            NoteViewer(
-                shown, openNoteId, partnerName, hasUnfinishedDrawing,
+        AnimatedVisibility(openNoteId != null, enter = fadeIn() + slideInVertically { it / 12 }, exit = fadeOut() + slideOutVertically { it / 12 }) {
+            // Keeps showing the note while it fades out.
+            val noteId = remember { openNoteId.orEmpty() }
+            Timeline(
+                shown, noteId, people, hasUnfinishedDrawing,
                 onDrawBack = onDrawBack,
                 onOpened = feed::markOpened,
                 onFavourite = feed::toggleFavourite,
@@ -145,6 +183,27 @@ fun FeedScreen(
             )
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+    }
+
+    if (editingDetails && couple != null) {
+        TogetherDialog(couple, onSave = people::saveDetails, onClose = { editingDetails = false })
+    }
+}
+
+@Composable
+private fun Throwbacks(throwbacks: List<Throwback>, onOpen: (SavedNote) -> Unit) {
+    Column(Modifier.padding(bottom = 12.dp)) {
+        Text("Throwbacks", Modifier.padding(start = 4.dp, bottom = 8.dp), style = MaterialTheme.typography.titleLarge)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(throwbacks, key = { it.note.id }) {
+                Surface({ onOpen(it.note) }, Modifier.width(140.dp), shape = RoundedCornerShape(24.dp)) {
+                    Column(Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        NoteImage(it.note.picture, "Throwback", Modifier.clip(NoteShape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, NoteShape))
+                        Text(it.label, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -179,7 +238,7 @@ private fun FeedNote(note: SavedNote, previous: SavedNote?, next: SavedNote?, on
         ) {
             if (!note.fromPartner) NodeLabel(note)
             Box(Modifier.weight(1f - GUTTER).padding(vertical = 14.dp)) {
-                NoteCard(note, note.picture, RoundedCornerShape(24.dp), onOpen)
+                NoteCard(note, note.picture, NoteShape, onOpen)
             }
             if (note.fromPartner) NodeLabel(note)
         }
@@ -239,16 +298,6 @@ private fun NoteCard(note: SavedNote, image: File, shape: Shape, onOpen: () -> U
                 tint = MaterialTheme.colorScheme.primary,
             )
         }
-    }
-}
-
-@Composable
-private fun NoteImage(file: File, description: String?) {
-    val image by produceState<ImageBitmap?>(null, file) {
-        value = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(file.path)?.asImageBitmap() }
-    }
-    Box(Modifier.fillMaxWidth().aspectRatio(1f).background(MaterialTheme.colorScheme.surface)) {
-        image?.let { Image(it, description, Modifier.fillMaxSize()) }
     }
 }
 
@@ -317,11 +366,12 @@ private fun DayCell(day: LocalDate, note: SavedNote?, selected: Boolean, onClick
     }
 }
 
+/** One note large, with all the others in a list below it. */
 @Composable
-private fun NoteViewer(
+private fun Timeline(
     notes: List<SavedNote>,
     firstNoteId: String,
-    partnerName: String,
+    people: CoupleViewModel,
     hasUnfinishedDrawing: Boolean,
     onDrawBack: (SavedNote) -> Unit,
     onOpened: (SavedNote) -> Unit,
@@ -334,40 +384,61 @@ private fun NoteViewer(
         LaunchedEffect(Unit) { onClose() }
         return
     }
-    val pager = rememberPagerState(initialPage = notes.indexOfFirst { it.id == firstNoteId }.coerceAtLeast(0)) { notes.size }
+    val partnerName = people.couple?.partnerName ?: "Your partner"
+    val first = remember { notes.indexOfFirst { it.id == firstNoteId }.coerceAtLeast(0) }
+    val pager = rememberPagerState(initialPage = first) { notes.size }
+    val list = rememberLazyListState(first)
+    val scope = rememberCoroutineScope()
     val note = notes[pager.currentPage.coerceAtMost(notes.lastIndex)]
     var confirmingDelete by remember { mutableStateOf(false) }
     var confirmingDrawBack by remember { mutableStateOf(false) }
     LaunchedEffect(note.id) { if (note.isNew) onOpened(note) }
+    LaunchedEffect(pager.currentPage) {
+        val row = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == pager.currentPage }
+        val hidden = row == null || row.offset + row.size > list.layoutInfo.viewportEndOffset
+        if (hidden) list.animateScrollToItem(pager.currentPage)
+    }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).clickable(enabled = false) {}) {
         Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             ViewerIcon(R.drawable.ic_close, "Close", onClick = onClose)
             Column(Modifier.weight(1f)) {
-                Text(if (note.fromPartner) "From $partnerName" else "From you", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    listOfNotNull(note.formattedTime(), note.deliveryText()).joinToString(" · "),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall,
-                )
+                Text(if (note.fromPartner) "From $partnerName" else "From you", style = MaterialTheme.typography.titleLarge)
+                Text(note.formattedTime(), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
             if (note.favourite) {
-                ViewerIcon(R.drawable.ic_heart, "Remove from favourites", MaterialTheme.colorScheme.primary) { onFavourite(note) }
+                ViewerIcon(R.drawable.ic_heart, "Remove from favourites", MaterialTheme.colorScheme.secondary) { onFavourite(note) }
             } else {
                 ViewerIcon(R.drawable.ic_heart_outline, "Add to favourites") { onFavourite(note) }
             }
             ViewerIcon(R.drawable.ic_clear, "Delete note") { confirmingDelete = true }
         }
-        HorizontalPager(pager, Modifier.weight(1f), key = { notes.getOrNull(it)?.id ?: it }) { page ->
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                notes.getOrNull(page)?.let { NoteImage(it.picture, "Note from ${it.formattedTime()}") }
+        HorizontalPager(
+            pager,
+            contentPadding = PaddingValues(horizontal = 12.dp),
+            pageSpacing = 12.dp,
+            key = { notes.getOrNull(it)?.id ?: it },
+        ) { page ->
+            notes.getOrNull(page)?.let {
+                Surface(Modifier.padding(vertical = 8.dp), shape = NoteShape, shadowElevation = 3.dp) {
+                    NoteImage(it.picture, "Note from ${it.formattedTime()}")
+                }
+            }
+        }
+        LazyColumn(Modifier.weight(1f), list, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
+            itemsIndexed(notes, key = { _, it -> it.id }) { index, it ->
+                TimelineRow(
+                    it, partnerName, selected = it.id == note.id,
+                    picture = if (it.fromPartner) people.partnerPicture else people.myPicture,
+                    isFirst = index == 0, isLast = index == notes.lastIndex,
+                ) { scope.launch { pager.animateScrollToPage(index) } }
             }
         }
         if (note.fromPartner) {
             Button(
                 { if (hasUnfinishedDrawing) confirmingDrawBack = true else onDrawBack(note) },
-                Modifier.align(Alignment.CenterHorizontally).padding(16.dp),
-            ) { Text("Draw back") }
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).height(56.dp),
+            ) { Text("Draw back", style = MaterialTheme.typography.titleMedium) }
         }
     }
 
@@ -394,6 +465,52 @@ private fun NoteViewer(
             },
             dismissButton = { TextButton({ confirmingDelete = false }) { Text("Keep") } },
         )
+    }
+}
+
+@Composable
+private fun TimelineRow(
+    note: SavedNote,
+    partnerName: String,
+    selected: Boolean,
+    picture: File?,
+    isFirst: Boolean,
+    isLast: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val color = if (note.fromPartner) colors.secondary else colors.primary
+    val card by animateColorAsState(if (selected) color.copy(alpha = 0.14f) else colors.surface)
+    val thread = colors.outlineVariant
+    Row(
+        Modifier.fillMaxWidth().drawBehind {
+            val x = 18.dp.toPx()
+            drawLine(
+                thread,
+                Offset(x, if (isFirst) size.height / 2 else 0f), Offset(x, if (isLast) size.height / 2 else size.height),
+                strokeWidth = 4.dp.toPx(),
+            )
+        }.padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Avatar(picture, if (note.fromPartner) partnerName else "You", color, 36.dp)
+        Row(
+            Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(card).clickable(onClick = onClick).padding(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            NoteImage(note.thumbnail, null, Modifier.size(48.dp).clip(NoteShape))
+            Column(Modifier.weight(1f)) {
+                Text(if (note.fromPartner) partnerName else "You", color = color, style = MaterialTheme.typography.labelLarge)
+                Text(
+                    listOfNotNull(note.formattedTime(), note.deliveryText()).joinToString(" · "),
+                    color = colors.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            if (note.favourite) Icon(painterResource(R.drawable.ic_heart), "Favourite", Modifier.size(18.dp), tint = colors.secondary)
+        }
     }
 }
 

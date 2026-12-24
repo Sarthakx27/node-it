@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.view.MotionEvent
@@ -13,6 +14,8 @@ import android.view.View
 import kotlin.math.hypot
 
 private const val INK_BITMAP_SIZE = 2160
+// Matches the rounded corners of the widget.
+private const val PAGE_CORNER = PAGE_SIZE * 0.09f
 private const val MIN_POINT_DISTANCE = 1.5f
 
 data class Brush(val tool: Tool, val color: Int, val width: Float, val opacity: Float)
@@ -30,6 +33,7 @@ class DrawingView(
     private val inkCanvas = Canvas(inkBitmap).apply { scale(INK_BITMAP_SIZE / PAGE_SIZE, INK_BITMAP_SIZE / PAGE_SIZE) }
     private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val inkArea = RectF(0f, 0f, PAGE_SIZE, PAGE_SIZE)
+    private val roundedPage = Path().apply { addRoundRect(inkArea, PAGE_CORNER, PAGE_CORNER, Path.Direction.CW) }
     private val eraserRing = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         color = Color.GRAY
@@ -80,7 +84,7 @@ class DrawingView(
         canvas.save()
         canvas.translate(viewport.left, viewport.top)
         canvas.scale(viewport.scale, viewport.scale)
-        canvas.clipRect(inkArea)
+        canvas.clipPath(roundedPage)
         renderer.drawBackground(canvas, document.background, photo)
 
         canvas.saveLayer(inkArea, null)

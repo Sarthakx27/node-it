@@ -47,6 +47,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     var photo by mutableStateOf<Bitmap?>(null)
         private set
     var movingPhoto by mutableStateOf(false)
+    /** Counts the notes saved or sent since the app was opened. */
+    var notesFinished by mutableIntStateOf(0)
+        private set
     var message by mutableStateOf<String?>(null)
 
     var tool by mutableStateOf(Tool.PENCIL)
@@ -125,6 +128,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                 }
                 document = document.copy(strokes = emptyList(), undone = emptyList(), background = document.background.copy(color = Background().color))
                 replacePhoto(null, null)
+                notesFinished++
                 if (couple != null) app.requestSync()
                 message = if (couple == null) "Saved to Feed" else "On its way to ${couple.partnerName}"
             } catch (e: Exception) {

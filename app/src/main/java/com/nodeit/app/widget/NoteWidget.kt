@@ -25,7 +25,7 @@ import kotlin.concurrent.thread
 
 // Android rejects widgets whose pictures take more memory than about one screen.
 private const val PICTURE_SIZE = 720
-private const val CORNER_RADIUS = 64f
+private const val CORNER_RADIUS = PICTURE_SIZE * 0.09f
 
 /** Shows the partner's newest note on the home screen. */
 class NoteWidget : AppWidgetProvider() {

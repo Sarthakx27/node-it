@@ -3,8 +3,17 @@ package com.nodeit.app.couple
 import android.app.Activity
 import java.io.File
 import java.time.Instant
+import java.time.LocalDate
 
-data class Couple(val id: String, val partnerName: String)
+data class Couple(
+    val id: String,
+    val partnerName: String,
+    /** What this person calls their partner, such as "girlfriend". */
+    val partnerLabel: String? = null,
+    val since: LocalDate? = null,
+    val myAvatar: String? = null,
+    val partnerAvatar: String? = null,
+)
 
 data class RemoteNote(
     val id: String,
@@ -28,6 +37,10 @@ interface CoupleService {
     suspend fun couple(): Couple?
     suspend fun createInvite(): String
     suspend fun join(code: String)
+    suspend fun setPartnerLabel(label: String?)
+    suspend fun setSince(since: LocalDate?)
+    suspend fun setAvatar(picture: ByteArray)
+    suspend fun avatar(path: String): ByteArray
 
     /** Newest first. */
     suspend fun notes(coupleId: String, offset: Int, count: Int): List<RemoteNote>

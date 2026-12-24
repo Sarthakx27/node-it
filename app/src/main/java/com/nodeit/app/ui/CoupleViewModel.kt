@@ -3,6 +3,10 @@ package com.nodeit.app.ui
 import android.app.Activity
 import android.app.Application
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
+import android.graphics.Rect
+import android.net.Uri
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -15,7 +19,16 @@ import com.nodeit.app.couple.Couple
 import com.nodeit.app.couple.PairingException
 import com.nodeit.app.couple.PairingProblem
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.time.LocalDate
+import kotlin.math.ceil
+import kotlin.math.min
+
+private const val AVATAR_SIZE = 384
 
 enum class Account { LOADING, SIGNED_OUT, SIGNED_IN }
 
@@ -27,6 +40,10 @@ class CoupleViewModel(application: Application) : AndroidViewModel(application) 
     var account by mutableStateOf(Account.LOADING)
         private set
     var couple by mutableStateOf(savedCouple())
+        private set
+    var myPicture by mutableStateOf(couple?.myAvatar?.let(::avatarFile)?.takeIf { it.exists() })
+        private set
+    var partnerPicture by mutableStateOf(couple?.partnerAvatar?.let(::avatarFile)?.takeIf { it.exists() })
         private set
     var inviteCode by mutableStateOf<String?>(null)
         private set
@@ -68,6 +85,54 @@ class CoupleViewModel(application: Application) : AndroidViewModel(application) 
         load()
     }
 
+    fun saveDetails(label: String, since: LocalDate?) = run("That couldn't be saved. Check your connection and try again.") {
+        app.service.setPartnerLabel(label.ifEmpty { null })
+        app.service.setSince(since)
+        load()
+    }
+
+    fun setPicture(uri: Uri) = run("That picture couldn't be used. Check your connection and try again.") {
+        app.service.setAvatar(withContext(Dispatchers.IO) { squarePicture(uri) })
+        load()
+    }
+
+    private fun squarePicture(uri: Uri): ByteArray {
+        val source = ImageDecoder.createSource(app.contentResolver, uri)
+        val picture = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            val scale = AVATAR_SIZE.toFloat() / min(info.size.width, info.size.height)
+            val width = ceil(info.size.width * scale).toInt()
+            val height = ceil(info.size.height * scale).toInt()
+            decoder.setTargetSize(width, height)
+            val left = (width - AVATAR_SIZE) / 2
+            val top = (height - AVATAR_SIZE) / 2
+            decoder.crop = Rect(left, top, left + AVATAR_SIZE, top + AVATAR_SIZE)
+        }
+        val bytes = ByteArrayOutputStream()
+        picture.compress(Bitmap.CompressFormat.WEBP, 85, bytes)
+        return bytes.toByteArray()
+    }
+
+    private fun avatarFile(path: String) = File(app.filesDir, "avatars/${path.replace('/', '_')}")
+
+    private suspend fun downloadPicture(path: String?): File? {
+        val file = avatarFile(path ?: return null)
+        if (file.exists()) return file
+        return try {
+            val bytes = app.service.avatar(path)
+            withContext(Dispatchers.IO) {
+                file.parentFile?.mkdirs()
+                file.writeBytes(bytes)
+            }
+            file
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("CoupleViewModel", "Could not load a profile picture", e)
+            null
+        }
+    }
+
     private suspend fun load() {
         val signedIn = app.service.userId() != null
         account = if (signedIn) Account.SIGNED_IN else Account.SIGNED_OUT
@@ -76,6 +141,8 @@ class CoupleViewModel(application: Application) : AndroidViewModel(application) 
         remember(current)
         if (current != null || !signedIn) inviteCode = null
         if (justPaired) app.requestSync()
+        myPicture = downloadPicture(current?.myAvatar)
+        partnerPicture = downloadPicture(current?.partnerAvatar)
     }
 
     private fun run(failure: String, action: suspend () -> Unit) {
@@ -104,7 +171,14 @@ class CoupleViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun savedCouple(): Couple? {
         val id = saved.getString("id", null) ?: return null
-        return Couple(id, saved.getString("partner", null).orEmpty())
+        return Couple(
+            id = id,
+            partnerName = saved.getString("partner", null).orEmpty(),
+            partnerLabel = saved.getString("label", null),
+            since = saved.getString("since", null)?.let(LocalDate::parse),
+            myAvatar = saved.getString("myAvatar", null),
+            partnerAvatar = saved.getString("partnerAvatar", null),
+        )
     }
 
     private fun remember(current: Couple?) {
@@ -112,6 +186,10 @@ class CoupleViewModel(application: Application) : AndroidViewModel(application) 
         saved.edit {
             putString("id", current?.id)
             putString("partner", current?.partnerName)
+            putString("label", current?.partnerLabel)
+            putString("since", current?.since?.toString())
+            putString("myAvatar", current?.myAvatar)
+            putString("partnerAvatar", current?.partnerAvatar)
         }
     }
 }

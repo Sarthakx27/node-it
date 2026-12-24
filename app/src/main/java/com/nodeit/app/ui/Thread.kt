@@ -1,10 +1,13 @@
 package com.nodeit.app.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -14,6 +17,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import com.nodeit.app.couple.Couple
+import java.io.File
 
 private val ThreadWidth = 5.dp
 private val NodeRadius = 9.dp
@@ -22,29 +27,32 @@ private fun DrawScope.threadStroke() = Stroke(ThreadWidth.toPx(), cap = StrokeCa
 
 /** Two people as two dots. The thread between them is whole only when they are paired. */
 @Composable
-fun TwoNodes(paired: Boolean) {
+fun TwoNodes(couple: Couple?, myPicture: File?, partnerPicture: File?) {
     val you = MaterialTheme.colorScheme.primary
     val partner = MaterialTheme.colorScheme.secondary
-    Canvas(Modifier.fillMaxWidth().height(132.dp)) {
-        val radius = 26.dp.toPx()
-        val left = Offset(radius, size.height * 0.68f)
-        val right = Offset(size.width - radius, size.height * 0.32f)
-        val middle = size.width / 2
-        val thread = Path().apply {
-            moveTo(left.x, left.y)
-            cubicTo(middle, size.height * 1.25f, middle, -size.height * 0.25f, right.x, right.y)
+    val size = 84.dp
+    Box(Modifier.fillMaxWidth().height(160.dp)) {
+        Canvas(Modifier.fillMaxSize()) {
+            val radius = size.toPx() / 2
+            val left = Offset(radius, this.size.height - radius)
+            val right = Offset(this.size.width - radius, radius)
+            val middle = this.size.width / 2
+            val thread = Path().apply {
+                moveTo(left.x, left.y)
+                cubicTo(middle, this@Canvas.size.height * 1.25f, middle, -this@Canvas.size.height * 0.25f, right.x, right.y)
+            }
+            val brush = Brush.horizontalGradient(listOf(you, partner))
+            if (couple != null) {
+                drawPath(thread, brush, style = threadStroke())
+            } else {
+                // Both ends reach out, with a gap in the middle.
+                val gap = 40.dp.toPx()
+                clip(0f, middle - gap) { drawPath(thread, brush, style = threadStroke()) }
+                clip(middle + gap, this.size.width) { drawPath(thread, brush, style = threadStroke()) }
+            }
         }
-        val brush = Brush.horizontalGradient(listOf(you, partner))
-        if (paired) {
-            drawPath(thread, brush, style = threadStroke())
-        } else {
-            // Both ends reach out, with a gap in the middle.
-            val gap = 48.dp.toPx()
-            clip(0f, middle - gap) { drawPath(thread, brush, style = threadStroke()) }
-            clip(middle + gap, size.width) { drawPath(thread, brush, style = threadStroke()) }
-        }
-        drawCircle(you, radius, left)
-        drawCircle(partner, radius, right)
+        Avatar(myPicture, if (couple == null) "" else "You", you, size, Modifier.align(Alignment.BottomStart))
+        Avatar(partnerPicture, couple?.partnerName.orEmpty(), partner, size, Modifier.align(Alignment.TopEnd))
     }
 }
 

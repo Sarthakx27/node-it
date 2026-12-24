@@ -5,6 +5,9 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +39,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nodeit.app.couple.Couple
 import com.nodeit.app.widget.NoteWidget
 import kotlinx.coroutines.delay
 
@@ -46,11 +50,7 @@ private const val PARTNER_CHECK_MS = 5_000L
 fun CoupleScreen(couple: CoupleViewModel) {
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(Unit) { couple.refresh() }
-    LaunchedEffect(couple.message) {
-        val message = couple.message ?: return@LaunchedEffect
-        snackbar.showSnackbar(message)
-        couple.message = null
-    }
+    ShowMessage(couple.message, snackbar) { if (couple.message == it) couple.message = null }
 
     Box(Modifier.fillMaxSize()) {
         Column(
@@ -58,9 +58,9 @@ fun CoupleScreen(couple: CoupleViewModel) {
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             val partner = couple.couple
-            TwoNodes(paired = partner != null)
+            TwoNodes(partner, couple.myPicture, couple.partnerPicture)
             when {
-                partner != null -> Paired(partner.partnerName, couple)
+                partner != null -> Paired(partner, couple)
                 couple.account == Account.SIGNED_OUT -> SignIn(couple)
                 couple.account == Account.SIGNED_IN -> Pairing(couple)
             }
@@ -114,9 +114,18 @@ private fun Pairing(couple: CoupleViewModel) {
 }
 
 @Composable
-private fun Paired(partnerName: String, couple: CoupleViewModel) {
-    Title("You and $partnerName")
-    Body("You're paired. Notes you send appear in $partnerName's Feed and on their widget.")
+private fun Paired(pair: Couple, couple: CoupleViewModel) {
+    var editingDetails by remember { mutableStateOf(false) }
+    val picker = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->
+        if (uri != null) couple.setPicture(uri)
+    }
+    Title("You and ${pair.partnerName}")
+    Body("You're paired. Notes you send appear in ${pair.partnerName}'s Feed and on their widget.")
+    TogetherCard(pair, couple.partnerPicture) { editingDetails = true }
+    OutlinedButton({ picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }, enabled = !couple.busy) {
+        Text(if (couple.myPicture == null) "Add my picture" else "Change my picture")
+    }
+    if (editingDetails) TogetherDialog(pair, onSave = couple::saveDetails, onClose = { editingDetails = false })
     AddWidget()
     TextButton(couple::signOut, enabled = !couple.busy) { Text("Sign out") }
 }

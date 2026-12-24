@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.ViewModelProvider
 import com.nodeit.app.history.Delivery
+import com.nodeit.app.ui.CoupleViewModel
 import com.nodeit.app.ui.EditorViewModel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -27,6 +28,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZonedDateTime
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w384dp-h832dp-xhdpi", application = TestNodeItApp::class)
@@ -54,6 +57,10 @@ class PairAndSendTest {
         tap("Pair")
         waitForText("You and Asha")
         waitForNoText("That code is wrong or has expired. Ask your partner for a new one.")
+        // A text field in a dialog never becomes idle under Robolectric, so this skips the dialog.
+        ViewModelProvider(screen.activity)[CoupleViewModel::class.java].saveDetails("girlfriend", LocalDate.now())
+        waitForText("0 days")
+        waitForText("is my girlfriend since", substring = true)
         takeScreenshot("7-paired")
 
         tap("Draw")
@@ -65,10 +72,12 @@ class PairAndSendTest {
         assertEquals(1, app.service.stored.size)
 
         val picture = app.service.pictures.values.first()
+        app.service.partnerSends("old", picture, ZonedDateTime.now().minusMonths(1).toInstant())
         app.service.partnerSends("from-asha", picture, Instant.now().plusSeconds(60))
         runBlocking { app.sync.run() }
         tap("Feed")
         waitForText("New")
+        waitForText("Throwbacks")
         takeScreenshot("8-new-note")
         screen.onAllNodesWithContentDescription("Note from", substring = true)[0].performClick()
         waitForText("From Asha")
@@ -82,7 +91,7 @@ class PairAndSendTest {
         drawLine()
         takeScreenshot("10-draw-back")
         tap("Send")
-        screen.waitUntil(10_000) { app.history.list().size == 3 }
+        screen.waitUntil(10_000) { app.history.list().size == 4 }
     }
 
     private fun tap(text: String) {
@@ -92,8 +101,8 @@ class PairAndSendTest {
         screen.waitForIdle()
     }
 
-    private fun waitForText(text: String) =
-        screen.waitUntil(10_000) { screen.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+    private fun waitForText(text: String, substring: Boolean = false) =
+        screen.waitUntil(10_000) { screen.onAllNodesWithText(text, substring).fetchSemanticsNodes().isNotEmpty() }
 
     private fun waitForNoText(text: String) =
         screen.waitUntil(10_000) { screen.onAllNodesWithText(text).fetchSemanticsNodes().isEmpty() }

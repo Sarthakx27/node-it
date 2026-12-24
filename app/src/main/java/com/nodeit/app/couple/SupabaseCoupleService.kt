@@ -29,6 +29,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.File
 import java.security.MessageDigest
+import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.util.UUID
 
@@ -71,7 +72,7 @@ class SupabaseCoupleService : CoupleService {
             nonce = rawNonce
         }
         val name = google.displayName.orEmpty().trim().take(MAX_NAME_LENGTH).ifEmpty { "Me" }
-        supabase.from("profiles").upsert(Profile(requireUserId(), name))
+        supabase.from("profiles").upsert(NewProfile(requireUserId(), name))
         return true
     }
 
@@ -80,9 +81,44 @@ class SupabaseCoupleService : CoupleService {
     override suspend fun couple(): Couple? {
         val coupleId = supabase.postgrest.rpc("my_couple_id").decodeAs<String?>() ?: return null
         val me = requireUserId()
-        val partner = supabase.from("profiles").select().decodeList<Profile>().firstOrNull { it.id != me }
-        return Couple(coupleId, partner?.displayName ?: "Your partner")
+        val profiles = supabase.from("profiles").select().decodeList<Profile>()
+        val mine = profiles.firstOrNull { it.id == me }
+        val partner = profiles.firstOrNull { it.id != me }
+        return Couple(
+            id = coupleId,
+            partnerName = partner?.displayName ?: "Your partner",
+            partnerLabel = mine?.partnerLabel,
+            since = since(coupleId),
+            myAvatar = mine?.avatar,
+            partnerAvatar = partner?.avatar,
+        )
     }
+
+    private suspend fun since(coupleId: String): LocalDate? = try {
+        supabase.from("couples").select { filter { eq("id", coupleId) } }.decodeSingle<CoupleRow>().since?.let(LocalDate::parse)
+    } catch (e: RestException) {
+        // Only a nice extra, so pairing and sending must keep working without it.
+        Log.w("SupabaseCoupleService", "Could not read the date", e)
+        null
+    }
+
+    override suspend fun setPartnerLabel(label: String?) {
+        val me = requireUserId()
+        supabase.from("profiles").update({ set("partner_label", label) }) { filter { eq("id", me) } }
+    }
+
+    override suspend fun setSince(since: LocalDate?) {
+        supabase.postgrest.rpc("set_since", buildJsonObject { put("new_since", since?.toString()) })
+    }
+
+    override suspend fun setAvatar(picture: ByteArray) {
+        val me = requireUserId()
+        val path = "$me/${UUID.randomUUID()}.webp"
+        supabase.storage.from("avatars").upload(path, picture) { contentType = ContentType("image", "webp") }
+        supabase.from("profiles").update({ set("avatar", path) }) { filter { eq("id", me) } }
+    }
+
+    override suspend fun avatar(path: String) = supabase.storage.from("avatars").downloadAuthenticated(path)
 
     override suspend fun createInvite() = pairing {
         supabase.postgrest.rpc("create_invite").decodeAs<String>()
@@ -164,7 +200,18 @@ class SupabaseCoupleService : CoupleService {
     }
 
     @Serializable
-    private data class Profile(val id: String, @SerialName("display_name") val displayName: String)
+    private data class NewProfile(val id: String, @SerialName("display_name") val displayName: String)
+
+    @Serializable
+    private data class Profile(
+        val id: String,
+        @SerialName("display_name") val displayName: String,
+        val avatar: String? = null,
+        @SerialName("partner_label") val partnerLabel: String? = null,
+    )
+
+    @Serializable
+    private data class CoupleRow(val since: String? = null)
 
     @Serializable
     private data class NewNote(

@@ -10,6 +10,7 @@ import com.nodeit.app.update.Updates
 import java.io.File
 import java.io.IOException
 import java.time.Instant
+import java.time.LocalDate
 
 class FakeCoupleService : CoupleService {
     var signedIn = false
@@ -41,6 +42,14 @@ class FakeCoupleService : CoupleService {
         if (code != "GOODCODE") throw PairingException(PairingProblem.INVALID_CODE)
         pairedWith = Couple("couple", "Asha")
     }
+    override suspend fun setPartnerLabel(label: String?) {
+        pairedWith = pairedWith?.copy(partnerLabel = label)
+    }
+    override suspend fun setSince(since: LocalDate?) {
+        pairedWith = pairedWith?.copy(since = since)
+    }
+    override suspend fun setAvatar(picture: ByteArray) = Unit
+    override suspend fun avatar(path: String): ByteArray = throw IOException("No picture")
     override suspend fun notes(coupleId: String, offset: Int, count: Int) =
         stored.sortedByDescending { it.createdAt }.drop(offset).take(count)
 

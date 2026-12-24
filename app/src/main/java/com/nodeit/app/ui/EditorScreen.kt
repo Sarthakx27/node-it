@@ -1,14 +1,22 @@
 package com.nodeit.app.ui
 
+import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,8 +28,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -38,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -52,33 +64,31 @@ import kotlin.math.roundToInt
 private enum class Sheet { INK_COLOR, BACKGROUND }
 
 @Composable
-fun EditorScreen(editor: EditorViewModel, couple: Couple?) {
+fun EditorScreen(editor: EditorViewModel, page: DrawingView, couple: Couple?) {
     var sheet by remember { mutableStateOf<Sheet?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val photoPicker = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->
         if (uri != null) editor.setPhoto(uri)
     }
 
-    LaunchedEffect(editor.message) {
-        val message = editor.message ?: return@LaunchedEffect
-        snackbar.showSnackbar(message)
-        editor.message = null
-    }
+    ShowMessage(editor.message, snackbar) { if (editor.message == it) editor.message = null }
     BackHandler(enabled = editor.movingPhoto) { editor.movingPhoto = false }
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            TopBar(editor, couple, onBackground = { sheet = Sheet.BACKGROUND })
+            TopBar(editor, onBackground = { sheet = Sheet.BACKGROUND })
             Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp)) {
-                if (editor.ready) Canvas(editor)
+                if (editor.ready) Canvas(editor, page)
             }
             if (editor.movingPhoto) {
                 MovePhotoBar(onDone = { editor.movingPhoto = false })
             } else {
                 ToolPanel(editor, onMoreColors = { sheet = Sheet.INK_COLOR })
+                SendRow(editor, couple)
             }
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+        // At the top, so it never covers the Send button.
+        SnackbarHost(snackbar, Modifier.align(Alignment.TopCenter))
     }
 
     when (sheet) {
@@ -103,15 +113,31 @@ fun EditorScreen(editor: EditorViewModel, couple: Couple?) {
 }
 
 @Composable
-private fun Canvas(editor: EditorViewModel) {
+private fun Canvas(editor: EditorViewModel, page: DrawingView) {
     val document = editor.document
     val photo = editor.photo
     val brush = editor.brush
     val movingPhoto = editor.movingPhoto
     val enabled = !editor.savingNote
+    // After sending, a fresh page rises into place.
+    val rise = remember { Animatable(0f) }
+    LaunchedEffect(editor.notesFinished) {
+        if (editor.notesFinished == 0) return@LaunchedEffect
+        rise.snapTo(1f)
+        rise.animateTo(0f, spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow))
+    }
     AndroidView(
-        modifier = Modifier.fillMaxSize().semantics { contentDescription = "Drawing page" },
-        factory = { DrawingView(it, editor::addStroke, editor::movePhoto) },
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                translationY = rise.value * size.height * 0.35f
+                alpha = 1f - rise.value
+            }
+            .semantics { contentDescription = "Drawing page" },
+        factory = {
+            (page.parent as? ViewGroup)?.removeView(page)
+            page
+        },
         update = {
             it.isEnabled = enabled
             it.show(document, photo, brush, movingPhoto)
@@ -120,27 +146,63 @@ private fun Canvas(editor: EditorViewModel) {
 }
 
 @Composable
-private fun TopBar(editor: EditorViewModel, couple: Couple?, onBackground: () -> Unit) {
+private fun TopBar(editor: EditorViewModel, onBackground: () -> Unit) {
     val enabled = editor.ready && !editor.movingPhoto && !editor.savingNote
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text("Node it", Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.headlineSmall)
+        BarIcon(R.drawable.ic_background, "Background", enabled, onBackground)
+        BarIcon(R.drawable.ic_clear, "Clear drawing", enabled && editor.document.hasInk, editor::clearInk)
+    }
+}
+
+@Composable
+private fun SendRow(editor: EditorViewModel, couple: Couple?) {
+    val enabled = editor.ready && !editor.savingNote
+    val canSend = enabled && editor.canSaveNote
+    val size by animateFloatAsState(if (canSend) 1f else 0.9f, spring(dampingRatio = 0.5f))
+    val ring by animateColorAsState(MaterialTheme.colorScheme.surface.copy(alpha = if (canSend) 0.9f else 0.35f))
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 40.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BarIcon(R.drawable.ic_undo, "Undo", enabled && editor.document.canUndo, editor::undo)
-        BarIcon(R.drawable.ic_redo, "Redo", enabled && editor.document.canRedo, editor::redo)
-        Spacer(Modifier.weight(1f))
-        BarIcon(R.drawable.ic_clear, "Clear drawing", enabled && editor.document.hasInk, editor::clearInk)
-        BarIcon(R.drawable.ic_background, "Background", enabled, onBackground)
-        Spacer(Modifier.width(8.dp))
-        Button({ editor.saveNote(couple) }, enabled = enabled && editor.canSaveNote) {
-            Text(if (couple == null) "Save" else "Send")
+        Button(
+            { editor.saveNote(couple) },
+            Modifier.size(88.dp).graphicsLayer {
+                scaleX = size
+                scaleY = size
+            },
+            enabled = canSend,
+            shape = CircleShape,
+            border = BorderStroke(6.dp, ring),
+            contentPadding = PaddingValues(0.dp),
+            colors = ButtonDefaults.buttonColors(
+                disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
+                disabledContentColor = Color.White.copy(alpha = 0.8f),
+            ),
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(painterResource(if (couple == null) R.drawable.ic_heart else R.drawable.ic_send), null)
+                Text(if (couple == null) "Save" else "Send")
+            }
         }
+        BarIcon(R.drawable.ic_redo, "Redo", enabled && editor.document.canRedo, editor::redo)
     }
 }
 
 @Composable
 private fun BarIcon(@DrawableRes icon: Int, label: String, enabled: Boolean, onClick: () -> Unit) {
-    IconButton(onClick, enabled = enabled) { Icon(painterResource(icon), label) }
+    val colors = IconButtonDefaults.filledIconButtonColors(
+        contentColor = Color.White,
+        disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+        disabledContentColor = Color.White.copy(alpha = 0.6f),
+    )
+    FilledIconButton(onClick, Modifier.size(48.dp), enabled, colors = colors) { Icon(painterResource(icon), label) }
 }
 
 @Composable
@@ -168,7 +230,7 @@ private fun ToolPanel(editor: EditorViewModel, onMoreColors: () -> Unit) {
             .padding(horizontal = 12.dp, vertical = 8.dp)
             .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(28.dp))
             .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         if (erasing) {
             LabeledSlider("Eraser size", editor.eraserWidth, 10f..240f, "${editor.eraserWidth.roundToInt()}") {
@@ -180,7 +242,7 @@ private fun ToolPanel(editor: EditorViewModel, onMoreColors: () -> Unit) {
             }
         }
         // The row keeps its space while erasing, so the page does not jump when tools change.
-        Box(Modifier.height(48.dp)) {
+        Box(Modifier.height(40.dp)) {
             if (!erasing) {
                 LabeledSlider("Opacity", editor.opacity, 0.1f..1f, "${(editor.opacity * 100).roundToInt()}%") {
                     editor.opacity = it
@@ -205,7 +267,7 @@ private fun LabeledSlider(
     valueText: String,
     onChange: (Float) -> Unit,
 ) {
-    Row(Modifier.height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.height(40.dp), verticalAlignment = Alignment.CenterVertically) {
         val color = MaterialTheme.colorScheme.onSurfaceVariant
         Text(label, Modifier.width(88.dp), color = color, style = MaterialTheme.typography.labelLarge)
         Slider(

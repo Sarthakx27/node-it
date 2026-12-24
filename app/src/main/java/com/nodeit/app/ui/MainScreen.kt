@@ -1,8 +1,12 @@
 package com.nodeit.app.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,12 +22,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.nodeit.app.R
+import com.nodeit.app.drawing.DrawingView
 
 private enum class Tab(val label: String, val icon: Int) {
     DRAW("Draw", R.drawable.ic_pencil),
@@ -37,14 +46,23 @@ fun MainScreen(editor: EditorViewModel, feed: FeedViewModel, couple: CoupleViewM
     LaunchedEffect(feed.openNoteId) { if (feed.openNoteId != null) tab = Tab.FEED }
     BackHandler(enabled = tab != Tab.DRAW) { tab = Tab.DRAW }
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()) {
+    // Kept while other tabs are open, because building the page again is slow.
+    val context = LocalContext.current
+    val page = remember { DrawingView(context, editor::addStroke, editor::movePhoto) }
+
+    val colors = MaterialTheme.colorScheme
+    val drawing = tab == Tab.DRAW
+    val background by animateColorAsState(if (drawing) colors.secondaryContainer else colors.background)
+    val pattern by animateColorAsState(if (drawing) colors.primary.copy(alpha = 0.22f) else colors.primary.copy(alpha = 0.07f))
+
+    Column(Modifier.fillMaxSize().drawBehind { drawRect(background) }.nodePattern(pattern).safeDrawingPadding()) {
         UpdateBanner(update)
-        Box(Modifier.weight(1f)) {
-            when (tab) {
-                Tab.DRAW -> EditorScreen(editor, couple.couple)
+        AnimatedContent(tab, Modifier.weight(1f), transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(90)) }) { shown ->
+            when (shown) {
+                Tab.DRAW -> EditorScreen(editor, page, couple.couple)
                 Tab.FEED -> FeedScreen(
                     feed,
-                    partnerName = couple.couple?.partnerName ?: "Your partner",
+                    couple,
                     hasUnfinishedDrawing = editor.canSaveNote,
                     onDrawBack = {
                         editor.drawOn(it.picture)
@@ -58,7 +76,7 @@ fun MainScreen(editor: EditorViewModel, feed: FeedViewModel, couple: CoupleViewM
         if (!editor.movingPhoto) {
             NavigationBar(
                 Modifier.height(64.dp),
-                containerColor = MaterialTheme.colorScheme.background,
+                containerColor = Color.Transparent,
                 windowInsets = WindowInsets(0, 0, 0, 0),
             ) {
                 Tab.entries.forEach {
@@ -67,7 +85,12 @@ fun MainScreen(editor: EditorViewModel, feed: FeedViewModel, couple: CoupleViewM
                         onClick = { tab = it },
                         icon = { Icon(painterResource(it.icon), null) },
                         label = { Text(it.label) },
-                        colors = NavigationBarItemDefaults.colors(selectedTextColor = MaterialTheme.colorScheme.onBackground),
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedTextColor = colors.onBackground,
+                            indicatorColor = if (drawing) colors.surface else colors.secondaryContainer,
+                            unselectedIconColor = if (drawing) colors.onBackground else colors.onSurfaceVariant,
+                            unselectedTextColor = if (drawing) colors.onBackground else colors.onSurfaceVariant,
+                        ),
                     )
                 }
             }
